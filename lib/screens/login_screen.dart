@@ -30,7 +30,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final StructureService _structureService = StructureService();
 
   // ✅ OFFLINE-FIRST : Navigation rapide basée sur l'état local ou en ligne
-// ✅ OFFLINE-FIRST : Navigation rapide basée sur l'état local ou en ligne
   Future<void> _checkAndNavigate(String userId, String codeStructure, bool isOnlineTarget) async {
     try {
       List<dynamic> structures;
@@ -44,8 +43,6 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       if (structures.isEmpty && codeStructure.isEmpty) {
-        // ✅ Correction : On passe structureId à null pour forcer le choix d'un plan
-        // en vue de créer une nouvelle structure et non de renouveler.
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -70,10 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-
-
   // ✅ LE CŒUR DU OFFLINE-FIRST SÉCURISÉ
-
   void _login() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
@@ -85,8 +79,6 @@ class _LoginScreenState extends State<LoginScreen> {
       // 1. VÉRIFICATION DE LA DISPONIBILITÉ DU RÉSEAU
       bool isOnline = await NetworkChecker.isBackendAccessible();
 
-      // Si l'utilisateur n'existe pas encore en local OU qu'on a du réseau,
-      // on force le passage par le serveur (essentiel pour la reconnexion après changement de PIN).
       final db = await DatabaseHelper().database;
       final List<Map<String, dynamic>> localUserExists = await db.query(
         'users',
@@ -95,8 +87,6 @@ class _LoginScreenState extends State<LoginScreen> {
         limit: 1,
       );
 
-      // Si on a du réseau, on tente TOUJOURS d'authentifier en ligne en premier
-      // (ce qui permet de valider le nouveau mot de passe modifié juste avant).
       if (isOnline) {
         try {
           final userData = await _userService.login(loginValue, passwordValue);
@@ -121,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
             'userPhone': userData['userPhone'],
             'userProfile': profileValue,
             'codeStructure': codeStructure,
-            'codeUser': serverCodeUser.isNotEmpty ? serverCodeUser : passwordValue,
+            'codeUser': serverCodeUser.isNotEmpty ? serverCodeUser : null,
             'isActive': 1,
             'updatedAt': DateTime.now().toIso8601String(),
           };
@@ -129,11 +119,8 @@ class _LoginScreenState extends State<LoginScreen> {
           if (mounted) {
             setState(() => _isLoading = false);
             if (isFirstLogin) {
-              // Si c'est la toute première connexion, on affiche la modale (toujours rien en local)
               _showChangePasswordDialog(userId, codeStructure, localUserMap);
             } else {
-              // ✅ C'EST LA RECONNEXION POST-MODIFICATION (ou connexion normale en ligne) :
-              // Le serveur a validé -> ON MET A JOUR LA BASE LOCALE MAINTENANT
               await DatabaseHelper().saveOrUpdateUserLocal(localUserMap);
               await _saveSession(prefs, userData, codeStructure);
 
@@ -143,16 +130,13 @@ class _LoginScreenState extends State<LoginScreen> {
           }
           return;
         } catch (apiError) {
-          // Si l'appel en ligne échoue (ex: mauvais nouveau mot de passe tapé ou erreur serveur)
-          // Si l'utilisateur existait déjà en local et qu'on est hors ligne ou que l'API refuse, on gère l'erreur.
           if (localUserExists.isEmpty) {
-            throw apiError; // Laisse remonter l'erreur de l'API si l'utilisateur n'a pas de compte local
+            throw apiError;
           }
         }
       }
 
-      // 2. SI PAS DE RÉSEAU (OU HORS LIGNE) : On fouille uniquement dans la base locale
-      // (pour les connexions habituelles des jours suivants)
+      // 2. SI PAS DE RÉSEAU (OU HORS LIGNE)
       if (localUserExists.isNotEmpty) {
         final localUser = await DatabaseHelper().checkLoginOffline(loginValue, passwordValue);
 
@@ -185,7 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // 🛰️ Tâche asynchrone en arrière-plan pour synchroniser sans bloquer l'interface
+  // 🛰️ Tâche asynchrone en arrière-plan
   void _triggerBackgroundSync(String login, String password) async {
     try {
       if (await NetworkChecker.isBackendAccessible()) {
@@ -206,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
             'userPhone': userData['userPhone'],
             'userProfile': profileValue,
             'codeStructure': codeStructure,
-            'codeUser': userData['codeUser'] ?? password,
+            'codeUser': userData['codeUser'],
             'isActive': 1,
             'updatedAt': DateTime.now().toIso8601String(),
           };
@@ -217,11 +201,6 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       debugPrint("⚠️ [Sync Arrière-plan] Échec silencieux : $e");
     }
-  }
-
-  void _showErrorLogin() {
-    setState(() => _isLoading = false);
-    _showSnackBar('Identifiant ou code PIN incorrect ❌', Colors.red);
   }
 
   void _showChangePasswordDialog(String userId, String codeStructure, Map<String, dynamic> localUserMap) {
@@ -292,19 +271,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       String dynamicNewPin = _newPinController.text.trim();
 
-                      // 1. Appel au serveur pour changer le mot de passe
-                      bool updateSuccess = await _userService.changeFirstPassword(userId, dynamicNewPin);
+                      bool updateSuccess = await _userService.changeFirstPassword(userId, dynamicNewPin, oldPassword: _passwordController.text.trim());
                       setDialogState(() => _isDialogLoading = false);
 
                       if (updateSuccess) {
                         if (context.mounted) {
-                          Navigator.pop(dialogContext); // Fermeture propre de la modale
-
-                          // 2. On nettoie les champs du formulaire de login
+                          Navigator.pop(dialogContext);
                           _passwordController.clear();
-
-                          // 3. ON NE SAUVEGARDE RIEN EN LOCAL ICI (Respect du choix utilisateur)
-
                           _showSnackBar('Code PIN mis à jour avec succès ! Veuillez vous reconnecter. 🎉', Colors.green);
                         }
                       } else {
@@ -313,6 +286,95 @@ class _LoginScreenState extends State<LoginScreen> {
                     },
                     child: _isDialogLoading ? const CircularProgressIndicator(color: Colors.white) : const Text("VALIDER MON NOUVEAU PIN", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
                   ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // 🔑 LOGIQUE MOT DE PASSE / PIN OUBLIÉ
+  void _showForgotPasswordDialog() {
+    final _forgotFormKey = GlobalKey<FormState>();
+    final TextEditingController _identifierController = TextEditingController();
+    bool _isDialogLoading = false;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              title: const Row(
+                children: [
+                  Icon(Icons.help_outline_rounded, color: Colors.orange),
+                  SizedBox(width: 10),
+                  Text("Récupération du PIN"),
+                ],
+              ),
+              content: Form(
+                key: _forgotFormKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      "Entrez votre adresse e-mail (pour un envoi par mail) ou votre numéro de téléphone (pour un envoi via WhatsApp).",
+                      style: TextStyle(color: Colors.black54, fontSize: 13),
+                    ),
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      controller: _identifierController,
+                      keyboardType: TextInputType.text,
+                      decoration: InputDecoration(
+                        labelText: "Email ou Téléphone",
+                        prefixIcon: const Icon(Icons.person_outline, color: Colors.orange),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      validator: (v) => (v == null || v.trim().isEmpty) ? "Champ requis" : null,
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: _isDialogLoading ? null : () => Navigator.pop(dialogContext),
+                  child: const Text("Annuler", style: TextStyle(color: Colors.grey)),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _isDialogLoading ? null : () async {
+                    if (!_forgotFormKey.currentState!.validate()) return;
+                    setDialogState(() => _isDialogLoading = true);
+
+                    try {
+                      String identifier = _identifierController.text.trim();
+                      // Appel de la méthode existante dans UserService
+                      await _userService.forgotPassword(identifier);
+
+                      if (context.mounted) {
+                        Navigator.pop(dialogContext);
+                        _showSnackBar("Si ce compte a une adresse email, un code PIN temporaire vient d'y être envoyé 📩", Colors.green);
+                      }
+                    } catch (e) {
+                      setDialogState(() => _isDialogLoading = false);
+                      final appErr = AppException.fromRaw(e);
+                      _showSnackBar("[${appErr.code}] ${appErr.message}", Colors.red);
+                    }
+                  },
+                  child: _isDialogLoading
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                  )
+                      : const Text("VALIDER", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                 ),
               ],
             );
@@ -501,7 +563,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         TextButton(
                           onPressed: () {
-                            _showSnackBar("Fonctionnalité bientôt disponible. Veuillez contacter votre administrateur. ⚙️", Colors.blueGrey);
+                            _showForgotPasswordDialog(); // 👈 Appel de la modale de réinitialisation
                           },
                           style: TextButton.styleFrom(padding: EdgeInsets.zero),
                           child: const Text(

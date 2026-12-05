@@ -396,8 +396,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
     String status = (order['status'] ?? 'PENDING').toString().toUpperCase();
 
     // Correction de l'affichage du montant
-    final rawAmount = order['totalCredit'] ?? order['totalAmount'] ?? 0;
-    final double displayAmount = (rawAmount is num) ? rawAmount.toDouble() : double.tryParse(rawAmount.toString()) ?? 0.0;
+    // Montant total de la vente = déjà payé (totalAmount) + reste dû (totalCredit).
+    // Avant : `totalCredit ?? totalAmount` affichait 0 FCFA pour une vente payée (crédit à 0, pas null).
+    double nombre(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? 0}') ?? 0.0;
+    final double displayAmount = nombre(order['totalAmount']) + nombre(order['totalCredit']);
 
     return Container(
       padding: const EdgeInsets.all(16),

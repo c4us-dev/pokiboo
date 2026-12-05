@@ -11,7 +11,7 @@ class DatabaseHelper {
   static Database? _database;
 
   // Version globale de la base de données (Passage en v5 pour intégrer les règles de fidélité et segments)
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 6;
 
   factory DatabaseHelper() => _instance;
 
@@ -108,6 +108,35 @@ class DatabaseHelper {
         )
       ''');
     }
+
+    // Migration de v5 vers v6 : suivi des échecs de la file de synchronisation
+    if (oldVersion < 6) {
+      for (final col in ['attempts INTEGER DEFAULT 0', 'lastError TEXT']) {
+        try {
+          await db.execute('ALTER TABLE sync_queue ADD COLUMN $col');
+        } catch (e) {
+          debugPrint(" [DB MIGRATION WARNING] sync_queue.$col : $e");
+        }
+      }
+      // Les tâches bloquées avant cette version repartent de zéro
+      await db.update('sync_queue', {'status': 'PENDING'}, where: "status IS NULL OR status = ''");
+    }
+  }
+
+  /// Insère la ligne, ou met à jour seulement les colonnes fournies si elle existe déjà.
+  /// Ne JAMAIS utiliser ConflictAlgorithm.replace sur une table référencée par une clé étrangère :
+  /// SQLite supprime alors l'ancienne ligne et efface en cascade les lignes liées
+  /// (liens utilisateur ↔ structure, lignes de commande).
+  void _upsertBatch(Batch batch, String table, Map<String, dynamic> values) {
+    batch.insert(table, values, conflictAlgorithm: ConflictAlgorithm.ignore);
+    final maj = Map<String, dynamic>.from(values)..remove('id');
+    batch.update(table, maj, where: 'id = ?', whereArgs: [values['id']]);
+  }
+
+  Future<void> _upsert(Database db, String table, Map<String, dynamic> values) async {
+    final batch = db.batch();
+    _upsertBatch(batch, table, values);
+    await batch.commit(noResult: true);
   }
 
   // Méthode utilitaire pour les migrations complexes (changement de types / suppression de colonnes)
@@ -231,7 +260,7 @@ class DatabaseHelper {
         '''CREATE TABLE user_structures (id TEXT PRIMARY KEY, user_id TEXT, structure_id TEXT, role_in_structure TEXT, deleted INTEGER DEFAULT 0, updated_at TEXT, FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE, FOREIGN KEY (structure_id) REFERENCES structures (id) ON DELETE CASCADE)''');
 
     await db.execute(
-        '''CREATE TABLE sync_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, tableName TEXT, entityId TEXT, data TEXT, timestamp TEXT, status TEXT DEFAULT 'PENDING')''');
+        '''CREATE TABLE sync_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT, tableName TEXT, entityId TEXT, data TEXT, timestamp TEXT, status TEXT DEFAULT 'PENDING', attempts INTEGER DEFAULT 0, lastError TEXT)''');
 
     // --- OPTIMISATION : INDEX DE RECHERCHE ---
     await db.execute('CREATE INDEX IF NOT EXISTS idx_struct_user ON structures (createdUserId)');
@@ -252,9 +281,7 @@ class DatabaseHelper {
   Future<void> saveOrUpdateUserLocal(Map<String, dynamic> userData) async {
     final db = await database;
 
-    await db.insert(
-        'users',
-        {
+    final Map<String, dynamic> row = {
           'id': userData['id'],
           'userName': userData['userName'],
           'userEmail': userData['userEmail'],
@@ -263,11 +290,13 @@ class DatabaseHelper {
           'codeStructure': userData['codeStructure'],
           'codeUser': userData['codeUser'],
           'userPassword': userData['userPassword'],
-          'isActive': userData['isActive'] == true ? 1 : 0,
+          'isActive': (userData['isActive'] == true || userData['isActive'] == 1) ? 1 : 0,
           'version': userData['version'] ?? 0,
           'updatedAt': userData['updatedAt'] ?? DateTime.now().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace);
+        };
+    // Le serveur ne renvoie pas (ou plus) l'empreinte du PIN : on garde celle calculée sur le téléphone.
+    row.removeWhere((k, v) => v == null && (k == 'userPassword' || k == 'codeUser'));
+    await _upsert(db, 'users', row);
 
     debugPrint(" [DB] Utilisateur ${userData['id']} sauvegardé.");
   }
@@ -283,12 +312,9 @@ class DatabaseHelper {
 
   Future<bool> verifyCustomerCodePinOffline(String userId, String oldPin) async {
     final db = await database;
-    final res = await db.query(
-      'users',
-      where: 'id = ? AND userPassword = ?', // 👈 'userPassword' utilisé ici
-      whereArgs: [userId, oldPin],
-    );
-    return res.isNotEmpty;
+    final res = await db.query('users', columns: ['userPassword'], where: 'id = ?', whereArgs: [userId], limit: 1);
+    final String? hash = res.isNotEmpty ? res.first['userPassword'] as String? : null;
+    return _pinCorrespond(oldPin, hash);
   }
 
   // --- 2. SYNCHRONISATION ---
@@ -311,7 +337,8 @@ class DatabaseHelper {
       final String? existingPhotoPath = existingPhotos[structId];
       final int serverStatus = _parseBool(s['isActive'] ?? s['active']);
 
-      batch.insert(
+      _upsertBatch(
+        batch,
         'structures',
         {
           'id': structId,
@@ -327,7 +354,6 @@ class DatabaseHelper {
           'createdUserId': s['createdUserId']?.toString(),
           'photoPath': existingPhotoPath,
         },
-        conflictAlgorithm: ConflictAlgorithm.replace,
       );
     }
 
@@ -509,7 +535,8 @@ class DatabaseHelper {
     final db = await database;
     Batch batch = db.batch();
     for (var cmd in commands) {
-      batch.insert(
+      _upsertBatch(
+          batch,
           'commands',
           {
             'id': cmd['id'],
@@ -522,10 +549,9 @@ class DatabaseHelper {
             'orderDate': cmd['orderDate'],
             'lastUpdated': cmd['lastUpdated'] ?? DateTime.now().toIso8601String(),
             'version': cmd['version'] ?? 0,
-            'deleted': cmd['deleted'] == 1 ? 1 : 0,
+            'deleted': _parseBool(cmd['deleted']),
             'isSynced': cmd['isSynced'] ?? 1
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace);
+          });
       if (cmd['items'] != null) {
         batch.delete('command_lines', where: 'commandId = ?', whereArgs: [cmd['id']]);
         for (var item in cmd['items']) {
@@ -702,31 +728,74 @@ class DatabaseHelper {
     return maps.isNotEmpty ? maps.first : null;
   }
 
+  /// Enregistre l'empreinte BCrypt du PIN sur le téléphone, pour la connexion hors ligne.
+  /// À appeler après une connexion ou un changement de PIN validé par le serveur.
   Future<void> updateCustomerCodePinOffline(String userId, String newCode) async {
     final db = await database;
-
-    // 1. Mise à jour du PIN local dans la table 'users'
     await db.update(
       'users',
       {
-        'userPassword': newCode, // 👈 Remplace 'codeUser' par 'userPassword'
+        'userPassword': BCrypt.hashpw(newCode.trim(), BCrypt.gensalt()),
         'updatedAt': DateTime.now().toIso8601String(),
       },
       where: 'id = ?',
       whereArgs: [userId],
     );
+  }
 
-    // 2. Ajout de l'événement dans la file d'attente de synchronisation
-    await db.insert('sync_queue', {
-      'action': 'UPDATE_PASSWORD',
-      'tableName': 'users',
-      'entityId': userId,
-      'data': jsonEncode({'newPassword': newCode}),
-      'timestamp': DateTime.now().millisecondsSinceEpoch.toString(),
-      'status': 'PENDING',
-    });
+  bool _pinCorrespond(String pin, String? hash) {
+    if (hash == null || !hash.startsWith(r'$2')) return false; // pas une empreinte BCrypt
+    try {
+      return BCrypt.checkpw(pin.trim(), hash);
+    } catch (_) {
+      return false;
+    }
+  }
 
-    debugPrint("🟢 [DB Helper] Changement PIN local enregistré et mis dans sync_queue.");
+  // --- ÉTAT LOCAL APRÈS ACTIONS HORS LIGNE ---
+
+  Future<void> markCommandCancelledLocal(String commandId) async {
+    final db = await database;
+    await db.update('commands', {'status': 'CANCELLED', 'lastUpdated': DateTime.now().toIso8601String()},
+        where: 'id = ?', whereArgs: [commandId]);
+  }
+
+  Future<void> applySettlementLocal(String commandId, double amountPaid, String paymentMethod) async {
+    final db = await database;
+    final rows = await db.query('commands', where: 'id = ?', whereArgs: [commandId], limit: 1);
+    if (rows.isEmpty) return;
+    final credit = (rows.first['totalCredit'] as num?)?.toDouble() ?? 0.0;
+    final total = (rows.first['totalAmount'] as num?)?.toDouble() ?? 0.0;
+    final paye = amountPaid > credit ? credit : amountPaid;
+    await db.update(
+      'commands',
+      {
+        'totalCredit': credit - paye,
+        'totalAmount': total + paye,
+        'paymentMethod': paymentMethod,
+        if (credit - paye <= 0) 'status': 'COMPLETED',
+        'lastUpdated': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [commandId],
+    );
+  }
+
+  /// Nombre de tâches en attente et en échec dans la file de synchronisation.
+  Future<Map<String, int>> syncQueueCounts() async {
+    final db = await database;
+    final rows = await db.rawQuery('SELECT status, COUNT(*) AS n FROM sync_queue GROUP BY status');
+    final res = {'PENDING': 0, 'FAILED': 0};
+    for (final r in rows) {
+      res[(r['status'] ?? 'PENDING').toString()] = (r['n'] as int?) ?? 0;
+    }
+    return res;
+  }
+
+  /// Remet les tâches en échec dans la file (bouton « Réessayer »).
+  Future<void> retryFailedSyncTasks() async {
+    final db = await database;
+    await db.update('sync_queue', {'status': 'PENDING', 'attempts': 0}, where: "status = 'FAILED'");
   }
   int _parseBool(dynamic value) {
     if (value == null) return 0;
@@ -756,13 +825,8 @@ class DatabaseHelper {
 
     final List<Map<String, dynamic>> results = await db.query(
       'users',
-      where: 'userEmail = ? OR userName = ? OR userPhone = ? OR codeUser = ?',
-      whereArgs: [
-        cleanIdentifier,
-        cleanIdentifier,
-        cleanIdentifier,
-        cleanIdentifier
-      ],
+      where: 'userEmail = ? OR userName = ? OR userPhone = ?',
+      whereArgs: [cleanIdentifier, cleanIdentifier, cleanIdentifier],
       limit: 1,
     );
 
@@ -774,7 +838,7 @@ class DatabaseHelper {
     final user = results.first;
     final String? storedHash = user['userPassword'] as String?;
 
-    if (storedHash != null && BCrypt.checkpw(cleanPin, storedHash)) {
+    if (_pinCorrespond(cleanPin, storedHash)) {
       debugPrint(" [AUTH OFFLINE] Succès : Mot de passe validé via BCrypt.");
       return user;
     }
@@ -891,13 +955,16 @@ class DatabaseHelper {
   }
 
   Future<void> syncCustomersLocal(List<dynamic> customers) async {
-    debugPrint(" [DB] Données brutes reçues pour les clients : $customers");
     if (customers.isEmpty) return;
 
     final db = await database;
+    final enAttente = (await db.query('customers', columns: ['id'], where: 'isSynced = 0'))
+        .map((r) => r['id'].toString())
+        .toSet();
     Batch batch = db.batch();
 
     for (var cust in customers) {
+      if (enAttente.contains(cust['id']?.toString())) continue; // modifications locales prioritaires
       batch.insert(
         'customers',
         {

@@ -398,15 +398,18 @@ class _CustomerDialogState extends State<CustomerDialog> {
 
     final existingQueue = await db.query(
       'sync_queue',
-      where: 'entityId = ? AND status = ?',
+      where: "entityId = ? AND tableName = 'customers' AND status = ?",
       whereArgs: [customerId, 'PENDING'],
     );
 
     if (existingQueue.isNotEmpty) {
+      // Un client créé hors ligne et pas encore envoyé reste une création (INSERT),
+      // sinon le serveur recevrait une mise à jour d'un client qu'il ne connaît pas.
+      final bool dejaCreation = existingQueue.first['action'] == 'INSERT';
       await db.update(
         'sync_queue',
         {
-          'action': actionType,
+          'action': dejaCreation ? 'INSERT' : actionType,
           'data': jsonEncode(payload),
           'timestamp': DateTime.now().millisecondsSinceEpoch,
         },

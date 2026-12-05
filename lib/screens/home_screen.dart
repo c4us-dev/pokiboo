@@ -25,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _lastSyncDateLabel = "Jamais";
 
   int _pendingSyncCount = 0;
+  int _failedSyncCount = 0;
   bool _isInitialSyncing = true;
 
   final DatabaseHelper _dbHelper = DatabaseHelper();
@@ -186,10 +187,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _refreshPendingCount() async {
     try {
-      final db = await _dbHelper.database;
-      final res = await db.rawQuery(
-          "SELECT COUNT(*) as count FROM sync_queue WHERE status = 'PENDING'");
-      if (mounted) setState(() => _pendingSyncCount = res.first['count'] as int);
+      final counts = await _dbHelper.syncQueueCounts();
+      if (mounted) {
+        setState(() {
+          _pendingSyncCount = counts['PENDING'] ?? 0;
+          _failedSyncCount = counts['FAILED'] ?? 0;
+        });
+      }
     } catch (e) {
       debugPrint("Erreur sync_queue : $e");
     }
@@ -217,7 +221,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
       if (mounted) {
         Navigator.pop(context);
-        _showSnackBar("Synchronisation réussie ✅", Colors.green);
+        if (_pendingSyncCount > 0) {
+          _showSnackBar("$_pendingSyncCount action(s) toujours en attente : réessayez plus tard ⏳", Colors.orange);
+        } else if (_failedSyncCount > 0) {
+          _showSnackBar("$_failedSyncCount action(s) refusée(s) par le serveur ⚠️", Colors.redAccent);
+        } else {
+          _showSnackBar("Synchronisation réussie ✅", Colors.green);
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -406,6 +416,63 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Bandeau affiché quand des actions faites hors ligne ont été refusées par le serveur.
+  Widget _buildBandeauEchecs() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFEBEE),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE57373)),
+      ),
+      child: Row(children: [
+        const Icon(Icons.sync_problem, color: Color(0xFFC62828)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            "$_failedSyncCount action(s) n'ont pas pu être envoyées au serveur.",
+            style: const TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.w600),
+          ),
+        ),
+        TextButton(onPressed: _afficherEchecs, child: const Text("Détails")),
+        TextButton(
+          onPressed: () async {
+            await _dbHelper.retryFailedSyncTasks();
+            await _handleManualSync();
+          },
+          child: const Text("Réessayer"),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _afficherEchecs() async {
+    final db = await _dbHelper.database;
+    final taches = await db.query('sync_queue', where: "status = 'FAILED'", orderBy: 'id ASC');
+    if (!mounted) return;
+    const libelles = {
+      'commands': 'Vente', 'customers': 'Client', 'products': 'Stock', 'structures': 'Business',
+    };
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text("Actions non envoyées"),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: ListView(
+            shrinkWrap: true,
+            children: taches.map((t) => ListTile(
+              dense: true,
+              title: Text("${libelles[t['tableName']] ?? t['tableName']} · ${t['action']}"),
+              subtitle: Text("${t['lastError'] ?? 'Erreur inconnue'}"),
+            )).toList(),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text("Fermer"))],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isInitialSyncing) {
@@ -417,7 +484,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text("TABLEAU DE BORD",
+        title: const Text("POKIBOO-BOUTIQUE",
             style: TextStyle(fontWeight: FontWeight.w900)),
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
@@ -430,7 +497,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
-              children: [_buildHeader(), const SizedBox(height: 30), _buildMenuGrid()]),
+              children: [
+                _buildHeader(),
+                if (_failedSyncCount > 0) ...[const SizedBox(height: 16), _buildBandeauEchecs()],
+                const SizedBox(height: 30),
+                _buildMenuGrid(),
+              ]),
         ),
       ),
     );
