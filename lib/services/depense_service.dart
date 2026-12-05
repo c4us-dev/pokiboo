@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:pokiboo/services/api_http.dart' as http;
 import '../utils/constants.dart'; // Assure-toi que baseUrl est ici
 
 class DepenseService {

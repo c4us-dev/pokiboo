@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:pokiboo/utils/constants.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
+import 'package:pokiboo/services/api_http.dart' as http;
 
 class CatService {
 
@@ -141,7 +141,7 @@ class CatService {
 
     debugPrint('📤 Upload photo => Category ID: $idCategory');
 
-    final response = await request.send();
+    final response = await http.client.send(request);
 
     if (response.statusCode == 200) {
       final respStr = await response.stream.bytesToString();

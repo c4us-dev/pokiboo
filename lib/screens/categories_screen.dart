@@ -4,6 +4,7 @@ import 'package:pokiboo/screens/notifications_screen.dart';
 import 'package:pokiboo/screens/scanner_screen.dart';
 import 'package:pokiboo/services/network_checker.dart';
 import 'package:flutter/material.dart';
+import '../services/sync_service.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/category_service.dart';
@@ -132,19 +133,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
 
     if (hasConnection) {
       try {
-        final remoteCats = await _categoryService
-            .getCategoriesByStructure(widget.structureId)
-            .timeout(const Duration(seconds: 8));
-        final remoteProds = await _productService
-            .getProductsByStructure(widget.structureId)
-            .timeout(const Duration(seconds: 8));
-        final remoteOrders = await _commandService
-            .getCommandsByStructure(widget.structureId)
-            .timeout(const Duration(seconds: 8));
-
-        await _dbHelper.syncCategoriesLocal(remoteCats);
-        await _dbHelper.syncProductsLocal(remoteProds);
-        await _dbHelper.syncCommandsLocal(remoteOrders);
+        // Téléchargement parallèle et partiel (seulement ce qui a changé), voir SyncService
+        await SyncService().refreshLocalDataForStructure(widget.structureId);
 
         // Rechargement des données fraîches depuis SQLite après synchro
         await _loadFromLocalDatabase();

@@ -435,6 +435,7 @@ class DatabaseHelper {
           'codeStructure': cat['codeStructure'],
           'photoPath': existingPath,
           'isActive': _parseBool(cat['active']),
+          'deleted': _parseBool(cat['deleted']),
           'lastUpdated': DateTime.now().toIso8601String(),
           'version': cat['version'] ?? 0,
         },
@@ -592,12 +593,12 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> getLocalCategories() async {
     final db = await database;
-    return await db.query('categories', orderBy: 'nameCat ASC');
+    return await db.query('categories', where: 'deleted = 0 OR deleted IS NULL', orderBy: 'nameCat ASC');
   }
 
   Future<List<Map<String, dynamic>>> getLocalProducts() async {
     final db = await database;
-    return await db.query('products', orderBy: 'productName ASC');
+    return await db.query('products', where: 'deleted = 0 OR deleted IS NULL', orderBy: 'productName ASC');
   }
 
   Future<List<Map<String, dynamic>>> getLocalEntities(String tableName, String codeStructure) async {
@@ -807,12 +808,12 @@ class DatabaseHelper {
 
   Future<List<Map<String, dynamic>>> getCategoriesByStructureLocal(String structureId) async {
     final db = await database;
-    return await db.query('categories', where: 'codeStructure = ?', whereArgs: [structureId]);
+    return await db.query('categories', where: 'codeStructure = ? AND (deleted = 0 OR deleted IS NULL)', whereArgs: [structureId]);
   }
 
   Future<List<Map<String, dynamic>>> getProductsByStructureLocal(String structureId) async {
     final db = await database;
-    return await db.query('products', where: 'codeStructure = ?', whereArgs: [structureId]);
+    return await db.query('products', where: 'codeStructure = ? AND (deleted = 0 OR deleted IS NULL)', whereArgs: [structureId]);
   }
 
   Future<Map<String, dynamic>?> checkLoginOffline(String identifier, String codePin) async {

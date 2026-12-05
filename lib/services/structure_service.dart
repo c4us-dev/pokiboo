@@ -5,7 +5,7 @@ import 'package:pokiboo/services/database/database_helper.dart';
 import 'package:pokiboo/services/subscription_service.dart';
 import 'package:pokiboo/utils/constants.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:http/http.dart' as http;
+import 'package:pokiboo/services/api_http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -147,7 +147,7 @@ class StructureService {
         }
       });
 
-      var streamedResponse = await request.send().timeout(const Duration(seconds: 15));
+      var streamedResponse = await http.client.send(request).timeout(const Duration(seconds: 15));
       var response = await http.Response.fromStream(streamedResponse);
 
       if (response.statusCode == 200 || response.statusCode == 204) {
@@ -438,7 +438,7 @@ class StructureService {
         ..fields['id'] = idProduit
         ..files.add(await http.MultipartFile.fromPath('file', imageFile.path));
 
-      final response = await request.send().timeout(const Duration(seconds: 15));
+      final response = await http.client.send(request).timeout(const Duration(seconds: 15));
       if (response.statusCode == 200) {
         return await response.stream.bytesToString();
       } else {

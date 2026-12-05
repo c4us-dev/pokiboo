@@ -6,7 +6,7 @@ import 'package:pokiboo/services/sync_service.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:http/http.dart' as http;
+import 'package:pokiboo/services/api_http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../utils/constants.dart';
@@ -180,7 +180,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
               ..fields['id'] = structureId
               ..files.add(await http.MultipartFile.fromPath('file', _selectedImage!.path));
 
-            final photoResp = await request.send();
+            final photoResp = await http.client.send(request);
             if (photoResp.statusCode == 200) {
               final photoResponseBody = await photoResp.stream.bytesToString();
               final photoData = jsonDecode(photoResponseBody);

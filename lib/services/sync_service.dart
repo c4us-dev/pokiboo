@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:pokiboo/services/api_http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
@@ -73,14 +73,13 @@ class SyncService {
 
       debugPrint("🔄 [SyncService] Lancement de la synchronisation en boucle pour ${userStructures.length} structure(s).");
 
-      for (var structure in userStructures) {
-        // C'est dans cette boucle qu'on extrait le code/id de chaque structure connue
-        final String structIdentifier = structure['id']?.toString() ?? structure['codeStructure']?.toString() ?? '';
-
-        if (structIdentifier.isEmpty) continue;
-
-        debugPrint("📥 [SyncService] Synchronisation des tables connexes pour la structure : $structIdentifier");
-        await refreshLocalDataForStructure(structIdentifier);
+      final ids = userStructures
+          .map((s) => s['id']?.toString() ?? s['codeStructure']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toList();
+      // Plusieurs structures en parallèle, par groupes de 3 pour ne pas saturer le réseau
+      for (var i = 0; i < ids.length; i += 3) {
+        await Future.wait(ids.skip(i).take(3).map(refreshLocalDataForStructure));
       }
     } catch (e) {
       debugPrint("❌ [SyncService] Erreur lors de la synchronisation des structures en boucle : $e");
@@ -190,7 +189,7 @@ class SyncService {
         ..headers['Content-Type'] = 'application/json';
       if (corps != null) req.body = jsonEncode(corps);
       final res = await http.Response.fromStream(
-          await req.send().timeout(const Duration(seconds: 15)));
+          await http.client.send(req).timeout(const Duration(seconds: 15)));
       final code = res.statusCode;
       if (code >= 200 && code < 300) return const _Resultat.ok();
       final detail = res.body.length > 200 ? res.body.substring(0, 200) : res.body;
@@ -203,48 +202,71 @@ class SyncService {
     }
   }
 
-  /// Rafraîchit les données métiers connexes (Catégories, Produits, Commandes, Clients)
-  /// pour une structure spécifique en respectant l'ordre logique d'intégrité.
+  /// Rafraîchit les catégories, produits, commandes et clients d'une structure.
+  ///
+  /// - Les 4 téléchargements partent en parallèle (avant : l'un après l'autre).
+  /// - Catégories, produits et commandes : seulement ce qui a changé depuis la dernière
+  ///   synchronisation (routes /sync/{structure}?lastSync=…), suppressions comprises.
+  ///   La date de référence vient du serveur (champ lastUpdated) pour ne pas dépendre de
+  ///   l'heure du téléphone, avec 2 minutes de marge.
   Future<void> refreshLocalDataForStructure(String codeStructure) async {
     try {
-      final headers = {'Content-Type': 'application/json'};
-      debugPrint("📥 [SyncService] Récupération des données distantes pour la structure: $codeStructure");
-
-      // A. Catégories (Table dépendante de la structure)
-      final catResp = await http.get(Uri.parse("$_categoryUrl/structure/$codeStructure"), headers: headers);
-      if (catResp.statusCode == 200) {
-        await _dbHelper.syncCategoriesLocal(jsonDecode(utf8.decode(catResp.bodyBytes)));
-        debugPrint("✔️ [SyncService] Catégories synchronisées pour $codeStructure");
+      final prefs = await SharedPreferences.getInstance();
+      String? depuis(String table) => prefs.getString('sync_depuis_${table}_$codeStructure');
+      Uri delta(String base, String table) {
+        final d = depuis(table);
+        return Uri.parse("$base/sync/$codeStructure").replace(queryParameters: d == null ? null : {'lastSync': d});
       }
 
-      // B. Produits (Dépend des catégories et de la structure)
-      final prodResp = await http.get(Uri.parse("$_productUrl/structure/$codeStructure"), headers: headers);
-      if (prodResp.statusCode == 200) {
-        await _dbHelper.syncProductsLocal(jsonDecode(utf8.decode(prodResp.bodyBytes)));
-        debugPrint("✔️ [SyncService] Produits synchronisés pour $codeStructure");
+      Future<List<dynamic>?> lire(Uri url) async {
+        final r = await http.get(url, headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 30));
+        if (r.statusCode != 200) {
+          debugPrint("⚠️ [SyncService] ${url.path} : HTTP ${r.statusCode}");
+          return null;
+        }
+        final data = jsonDecode(utf8.decode(r.bodyBytes));
+        return data is List ? data : null;
       }
 
-      // C. Commandes (Dépend des produits, clients et de la structure)
-      final cmdResp = await http.get(Uri.parse("$_commandUrl/structure/$codeStructure"), headers: headers);
-      if (cmdResp.statusCode == 200) {
-        await _dbHelper.syncCommandsLocal(jsonDecode(utf8.decode(cmdResp.bodyBytes)));
-        debugPrint("✔️ [SyncService] Commandes synchronisées pour $codeStructure");
-      }
+      final resultats = await Future.wait([
+        lire(delta(_categoryUrl, 'categories')),
+        lire(delta(_productUrl, 'products')),
+        lire(delta(_commandUrl, 'commands')),
+        lire(Uri.parse("$_customerUrl/structure/$codeStructure")),
+      ]);
 
-      // D. Clients par structure
-      final custResp = await http.get(Uri.parse("$_customerUrl/structure/$codeStructure"), headers: headers);
-      if (custResp.statusCode == 200) {
-        final List<dynamic> customersData = jsonDecode(utf8.decode(custResp.bodyBytes));
-        await _dbHelper.syncCustomersLocal(customersData);
-        debugPrint("✔️ [SyncService] Clients synchronisés pour $codeStructure");
-      } else {
-        debugPrint("⚠️ [SyncService] Échec synchro clients pour $codeStructure - Code HTTP : ${custResp.statusCode}");
-      }
+      // Écriture dans l'ordre logique (catégories avant produits)
+      final tables = ['categories', 'products', 'commands'];
+      if (resultats[0] != null) await _dbHelper.syncCategoriesLocal(resultats[0]!);
+      if (resultats[1] != null) await _dbHelper.syncProductsLocal(resultats[1]!);
+      if (resultats[2] != null) await _dbHelper.syncCommandsLocal(resultats[2]!);
+      if (resultats[3] != null) await _dbHelper.syncCustomersLocal(resultats[3]!);
 
-      debugPrint("✅ [SyncService] Cache local de la structure $codeStructure rafraîchi avec succès.");
+      for (var i = 0; i < tables.length; i++) {
+        final prochaine = _prochaineReference(resultats[i], depuis(tables[i]));
+        if (prochaine != null) await prefs.setString('sync_depuis_${tables[i]}_$codeStructure', prochaine);
+      }
+      debugPrint("✅ [SyncService] Structure $codeStructure : "
+          "${resultats.map((r) => r?.length ?? '-').join(' / ')} (catégories / produits / commandes / clients)");
     } catch (e) {
-      debugPrint("❌ [SyncService] Erreur critique refreshLocalDataForStructure pour $codeStructure : $e");
+      NetworkChecker.signalerHorsLigne();
+      debugPrint("❌ [SyncService] Erreur refreshLocalDataForStructure pour $codeStructure : $e");
     }
+  }
+
+  /// Plus grande date lastUpdated reçue, moins 2 minutes ; sinon la référence précédente.
+  static String? _prochaineReference(List<dynamic>? lignes, String? precedente) {
+    if (lignes == null) return precedente;
+    DateTime? max;
+    for (final l in lignes) {
+      final d = l is Map ? DateTime.tryParse('${l['lastUpdated'] ?? ''}') : null;
+      if (d != null && (max == null || d.isAfter(max))) max = d;
+    }
+    if (max == null) return precedente;
+    final ref = max.subtract(const Duration(minutes: 2));
+    final texte = ref.toIso8601String().split('.').first; // 2026-12-05T07:10:00
+    if (precedente != null && precedente.compareTo(texte) > 0) return precedente;
+    return texte;
   }
 
   /// Synchronise le profil utilisateur et ses structures associées (Tables mères / références)
