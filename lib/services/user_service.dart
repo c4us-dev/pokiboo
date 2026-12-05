@@ -342,4 +342,45 @@ class UserService {
     if (data['data'] != null && data['data']['id'] != null) return data['data']['id'].toString();
     return null;
   }
+
+  Future<bool> forgotPassword(String identifier) async {
+    bool isOnline = await NetworkChecker.isBackendAccessible();
+    if (!isOnline) {
+      throw Exception("OFFLINE_ERROR|Connexion Internet requise pour réinitialiser le code PIN.");
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse('$baseUrl/user/forgot-password'),
+        headers: {'Content-Type': 'application/json; charset=UTF-8'},
+        body: jsonEncode({'identifier': identifier.trim()}),
+      ).timeout(
+        const Duration(seconds: 10),
+        onTimeout: () {
+          throw Exception("TIMEOUT_ERROR|Le serveur met trop de temps à répondre.");
+        },
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        return true;
+      } else {
+        String errorMessage = "Erreur lors de la réinitialisation";
+        if (response.body.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+            if (decoded is Map<String, dynamic>) {
+              errorMessage = decoded['message'] ?? decoded['error'] ?? response.body;
+            }
+          } catch (_) {
+            errorMessage = response.body;
+          }
+        }
+        throw Exception("HTTP_${response.statusCode}|$errorMessage");
+      }
+    } catch (e) {
+      debugPrint("Erreur forgotPassword : $e");
+      rethrow;
+    }
+  }
+
 }
