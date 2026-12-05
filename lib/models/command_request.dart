@@ -11,6 +11,8 @@ class CommandRequest {
   final String userId;      // ID de l'agent qui a fait la vente
   final String userName;    // Nom de l'agent qui a fait la vente
   final List<CommandItemRequest> items;
+  /// Date de la vente sur le téléphone : une vente faite hors ligne garde sa vraie date.
+  final String orderDate;
 
   CommandRequest({
     required this.id,
@@ -23,7 +25,8 @@ class CommandRequest {
     required this.userId,
     required this.userName,
     required this.items,
-  });
+    String? orderDate,
+  }) : orderDate = orderDate ?? DateTime.now().toIso8601String();
 
   /// Convertit l'objet Dart en Map (JSON) pour l'envoyer au serveur Java Spring Boot
   Map<String, dynamic> toJson() {
@@ -38,6 +41,7 @@ class CommandRequest {
       'userId': userId,
       'userName': userName,
       'items': items.map((item) => item.toJson()).toList(),
+      'orderDate': orderDate,
     };
   }
 
@@ -57,6 +61,7 @@ class CommandRequest {
           ?.map((item) => CommandItemRequest.fromJson(item as Map<String, dynamic>))
           .toList() ??
           [],
+      orderDate: json['orderDate'] as String?,
     );
   }
 }

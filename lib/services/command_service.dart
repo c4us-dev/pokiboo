@@ -67,8 +67,16 @@ class CommandService {
       data['deleted'] = data['deleted'] ?? 0;
       data['version'] = data['version'] ?? 0;
 
-      // 1. Enregistrement dans le cache local (SQFlite)
-      await _dbHelper.syncCommandsLocal([data]);
+      // 1. Enregistrement dans le cache local (SQFlite), avec les montants comme le serveur les
+      // calculera : une vente à crédit a 0 payé et tout le montant en reste dû.
+      final local = Map<String, dynamic>.from(data);
+      if (data['status'] == 'PENDING') {
+        local['totalCredit'] = data['totalAmount'];
+        local['totalAmount'] = 0.0;
+      } else {
+        local['totalCredit'] = 0.0;
+      }
+      await _dbHelper.syncCommandsLocal([local]);
 
       // 2. Ajout à la file d'attente pour synchronisation ultérieure
       await _dbHelper.addToSyncQueue(
@@ -130,6 +138,8 @@ class CommandService {
       if (kDebugMode) print("💾 Annulation mise dans la file d'attente de synchronisation.");
       await _dbHelper.addToSyncQueue('UPDATE', 'commands', orderId, {'status': 'CANCELLED'});
     }
+    // La liste locale doit refléter l'annulation tout de suite, en ligne comme hors ligne
+    await _dbHelper.markCommandCancelledLocal(orderId);
     return true;
   }
 
@@ -156,7 +166,10 @@ class CommandService {
         ).timeout(const Duration(seconds: 5));
 
         onlineSuccess = (response.statusCode == 200);
-        if (onlineSuccess) return true;
+        if (onlineSuccess) {
+          await _dbHelper.applySettlementLocal(commandId, amountPaid, paymentMethod);
+          return true;
+        }
       } catch (e) {
         if (kDebugMode) print("❌ Erreur de connexion au serveur : $e");
       }
@@ -171,6 +184,7 @@ class CommandService {
           commandId,
           {'amountPaid': amountPaid, 'paymentMethod': paymentMethod, 'status': 'SETTLED'}
       );
+      await _dbHelper.applySettlementLocal(commandId, amountPaid, paymentMethod);
       return true; // On retourne true pour que l'interface confirme l'action
     }
 

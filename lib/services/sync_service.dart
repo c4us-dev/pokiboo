@@ -10,11 +10,13 @@ import 'network_checker.dart';
 /// et récupération des données distantes par structure vers SQLite).
 class SyncService {
   final DatabaseHelper _dbHelper = DatabaseHelper();
-  bool _isSyncing = false;
+  // Partagé par toutes les instances : chaque écran crée son propre SyncService.
+  static bool _isSyncing = false;
 
   // Endpoints de l'API
   final String _commandUrl = "$baseUrl/command";
-  final String _stockUrl = "$baseUrl/update-stock";
+  final String _stockUrl = "$baseUrl/product/update-stock";
+  final String _stockEntryUrl = "$baseUrl/product/stock-entry";
   final String _productUrl = "$baseUrl/product";
   final String _categoryUrl = "$baseUrl/category";
   final String _structureUrl = "$baseUrl/structure";
@@ -87,8 +89,21 @@ class SyncService {
     }
   }
 
-  /// Traite la file d'attente locale (`sync_queue`) pour envoyer les actions PENDING au serveur.
-  Future<void> processQueue() async {
+  /// Traite la file d'attente locale (`sync_queue`) dans l'ordre de création.
+  ///
+  /// - Un seul traitement à la fois pour toute l'application (sinon une vente peut partir deux fois).
+  /// - Panne réseau ou serveur : on s'arrête pour garder l'ordre (une annulation ne doit pas
+  ///   passer avant la vente qu'elle annule) ; on réessaiera à la prochaine synchronisation.
+  /// - Refus définitif du serveur (erreur 4xx, ou 5 échecs serveur de suite) : la tâche passe
+  ///   en FAILED avec le message d'erreur, visible par l'utilisateur, et ne bloque plus la file.
+  Future<void> processQueue() {
+    return _fileEnCours ??= _traiterFile().whenComplete(() => _fileEnCours = null);
+  }
+
+  static Future<void>? _fileEnCours;
+  static const int _maxEchecsServeur = 5;
+
+  Future<void> _traiterFile() async {
     if (!(await NetworkChecker.isBackendAccessible())) {
       debugPrint("ℹ️ [SyncService] Pas de réseau, traitement de la file d'attente reporté.");
       return;
@@ -97,62 +112,94 @@ class SyncService {
     final db = await _dbHelper.database;
     final List<Map<String, dynamic>> queue = await db.query(
       'sync_queue',
-      where: "status = ?",
-      whereArgs: ['PENDING'],
-      orderBy: 'timestamp ASC',
+      where: "status = 'PENDING' OR status IS NULL",
+      orderBy: 'id ASC',
     );
+    if (queue.isEmpty) return;
 
-    if (queue.isEmpty) {
-      debugPrint("ℹ️ [SyncService] File d'attente (sync_queue) vide.");
-      return;
-    }
-
-    debugPrint("📤 [SyncService] Traitement de ${queue.length} action(s) en attente dans la file.");
+    debugPrint("📤 [SyncService] Traitement de ${queue.length} action(s) en attente.");
 
     for (var task in queue) {
-      int taskId = task['id'];
-      String tableName = task['tableName'];
-      String action = task['action'];
-      String entityId = task['entityId'];
-      Map<String, dynamic> data = jsonDecode(task['data']);
+      final int taskId = task['id'];
+      final String tableName = task['tableName'] ?? '';
+      final String entityId = task['entityId'] ?? '';
+      final int tentatives = ((task['attempts'] as int?) ?? 0) + 1;
 
-      bool success = false;
-      debugPrint("🔄 [SyncService] Envoi tâche ID $taskId -> Table: $tableName | Action: $action");
+      final _Resultat r = await _envoyer(task);
 
-      if (action == 'UPDATE_PASSWORD') {
-        success = await _sendPasswordUpdateToServer(entityId, data);
-      } else if (tableName == 'commands') {
-        if (action == 'INSERT') {
-          success = await _sendOrderToServer(data);
-        } else if (action == 'UPDATE' && data['status'] == 'CANCELLED') {
-          success = await _sendCancelToServer(entityId);
-        }
-      } else if (tableName == 'customers') {
-        if (action == 'INSERT') {
-          success = await _sendCustomerToServer(data, isUpdate: false);
-        } else if (action == 'UPDATE') {
-          success = await _sendCustomerToServer(data, isUpdate: true);
-        }
-      } else if (action == 'UPDATE_STOCK') {
-        success = await _sendStockUpdateToServer(data);
-      } else if (tableName == 'structures' && action == 'UPDATE') {
-        success = await _sendStructureUpdateToServer(entityId, data);
-      }
-
-      if (success) {
-        // Suppression de la tâche de la file d'attente après succès
+      if (r.ok) {
         await db.delete('sync_queue', where: 'id = ?', whereArgs: [taskId]);
-
-        // Mise à jour du statut de synchronisation sur l'entité locale correspondante
-        if (tableName == 'commands') {
-          await db.update('commands', {'isSynced': 1}, where: 'id = ?', whereArgs: [entityId]);
-        } else if (tableName == 'customers') {
-          await db.update('customers', {'isSynced': 1}, where: 'id = ?', whereArgs: [entityId]);
+        if (tableName == 'commands' || tableName == 'customers') {
+          await db.update(tableName, {'isSynced': 1}, where: 'id = ?', whereArgs: [entityId]);
         }
-        debugPrint("✅ [SyncService] Tâche ID $taskId synchronisée et purgée avec succès.");
-      } else {
-        debugPrint("⚠️ [SyncService] Échec de l'envoi pour la tâche ID $taskId. Conservée dans la file.");
+        continue;
       }
+
+      final bool abandon = r.definitif || tentatives >= _maxEchecsServeur;
+      await db.update(
+        'sync_queue',
+        {'attempts': tentatives, 'lastError': r.message, if (abandon) 'status': 'FAILED'},
+        where: 'id = ?',
+        whereArgs: [taskId],
+      );
+      debugPrint("⚠️ [SyncService] Tâche $taskId : ${r.message}${abandon ? ' (abandonnée)' : ''}");
+      if (!abandon) break; // panne : on garde l'ordre, on réessaiera plus tard
+    }
+  }
+
+  /// Envoie une tâche au serveur.
+  Future<_Resultat> _envoyer(Map<String, dynamic> task) async {
+    final String tableName = task['tableName'] ?? '';
+    final String action = task['action'] ?? '';
+    final String entityId = task['entityId'] ?? '';
+    final Map<String, dynamic> data;
+    try {
+      data = jsonDecode(task['data'] ?? '{}');
+    } catch (_) {
+      return const _Resultat.definitif("Données illisibles");
+    }
+
+    // Anciennes versions : changement de PIN mis en file avec le PIN en clair. Le changement de PIN
+    // se fait désormais uniquement en ligne : on supprime ces tâches sans les envoyer.
+    if (action == 'UPDATE_PASSWORD') return const _Resultat.ok();
+
+    if (tableName == 'commands' && action == 'INSERT') {
+      return _appel('POST', _commandUrl, data);
+    }
+    if (tableName == 'commands' && action == 'UPDATE' && data['status'] == 'CANCELLED') {
+      return _appel('PUT', "$_commandUrl/$entityId/cancel", null);
+    }
+    if (tableName == 'commands' && action == 'UPDATE' && data['status'] == 'SETTLED') {
+      return _appel('PUT', "$_commandUrl/settle/$entityId",
+          {'amountPaid': data['amountPaid'], 'paymentMethod': data['paymentMethod']});
+    }
+    if (tableName == 'customers' && (action == 'INSERT' || action == 'UPDATE')) {
+      return _appel('POST', action == 'UPDATE' ? "$_customerUrl/update" : _customerUrl, data);
+    }
+    if (action == 'UPDATE_STOCK') return _appel('POST', _stockUrl, data);
+    if (action == 'STOCK_ENTRY') return _appel('POST', _stockEntryUrl, data);
+    if (tableName == 'structures' && action == 'UPDATE') {
+      return _appel('PUT', "$_structureUrl/$entityId", data);
+    }
+    return _Resultat.definitif("Action inconnue : $action sur $tableName");
+  }
+
+  Future<_Resultat> _appel(String methode, String url, Map<String, dynamic>? corps) async {
+    try {
+      final req = http.Request(methode, Uri.parse(url))
+        ..headers['Content-Type'] = 'application/json';
+      if (corps != null) req.body = jsonEncode(corps);
+      final res = await http.Response.fromStream(
+          await req.send().timeout(const Duration(seconds: 15)));
+      final code = res.statusCode;
+      if (code >= 200 && code < 300) return const _Resultat.ok();
+      final detail = res.body.length > 200 ? res.body.substring(0, 200) : res.body;
+      final transitoire = code >= 500 || code == 408 || code == 429;
+      return transitoire
+          ? _Resultat.transitoire("Erreur serveur $code")
+          : _Resultat.definitif("Refusé par le serveur ($code) $detail".trim());
+    } catch (e) {
+      return _Resultat.transitoire("Serveur injoignable");
     }
   }
 
@@ -215,10 +262,13 @@ class SyncService {
         // 2. Synchronisation des relations structures de l'utilisateur
         if (userData.containsKey('structures') && userData['structures'] is List) {
           List<Map<String, dynamic>> relations = (userData['structures'] as List)
+              .where((s) => s['deleted'] != true)
               .map((s) => {
-            'id': s['id']?.toString() ?? DateTime.now().microsecondsSinceEpoch.toString(),
+            // Un lien par couple utilisateur/structure (l'id de la structure seul entrait en collision
+            // quand plusieurs utilisateurs se connectent sur le même téléphone)
+            'id': "${userId}_${s['structureId'] ?? s['idStructure'] ?? s['id']}",
             'user_id': userId,
-            'structure_id': s['structureId']?.toString() ?? s['idStructure']?.toString(),
+            'structure_id': (s['structureId'] ?? s['idStructure'] ?? s['id'])?.toString(),
             'role_in_structure': s['roleInStructure'] ?? 'COLLABORATEUR',
             'updated_at': DateTime.now().toIso8601String(),
           })
@@ -226,9 +276,13 @@ class SyncService {
 
           await _dbHelper.syncUserStructuresLocal(relations);
 
-          // 3. Synchronisation des entités structures elles-mêmes (Tables mères avant les tables connexes)
-          List<dynamic> structuresData = userData['structures'];
-          await _dbHelper.syncStructuresLocal(structuresData);
+          // 3. Les structures elles-mêmes. userData['structures'] ne contient que les liens
+          // (id du lien, structureId, rôle) : les enregistrer comme structures créait des lignes vides.
+          final structResp = await http.get(Uri.parse("$_structureUrl/user/$userId"))
+              .timeout(const Duration(seconds: 15));
+          if (structResp.statusCode == 200) {
+            await _dbHelper.syncStructuresLocal(jsonDecode(utf8.decode(structResp.bodyBytes)));
+          }
 
           debugPrint("✅ [SyncService] Structures utilisateur et liens associés synchronisés : ${relations.length}");
         }
@@ -239,83 +293,6 @@ class SyncService {
   }
 
   // --- Méthodes d'appels API (Helpers) ---
-
-  Future<bool> _sendPasswordUpdateToServer(String userId, Map<String, dynamic> data) async {
-    try {
-      final response = await http.patch(
-        Uri.parse('$_userUrl/reset-password/$userId'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(data),
-      );
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> _sendOrderToServer(Map<String, dynamic> data) async {
-    try {
-      final response = await http.post(
-        Uri.parse(_commandUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(data),
-      );
-      return response.statusCode == 201 || response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-
-  Future<bool> _sendCustomerToServer(Map<String, dynamic> data, {bool isUpdate = false}) async {
-    try {
-      final url = isUpdate ? "$_customerUrl/update" : _customerUrl;
-      final response = await http.post(
-        Uri.parse(url),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(data),
-      );
-      return response.statusCode == 201 || response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> _sendStockUpdateToServer(Map<String, dynamic> data) async {
-    try {
-      final response = await http.post(
-        Uri.parse(_stockUrl),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(data),
-      );
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-
-  Future<bool> _sendCancelToServer(String orderId) async {
-    try {
-      final response = await http.put(Uri.parse("$_commandUrl/$orderId/cancel"));
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> _sendStructureUpdateToServer(String id, Map<String, dynamic> data) async {
-    try {
-      final response = await http.put(
-        Uri.parse("$_structureUrl/$id"),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(data),
-      );
-      return response.statusCode == 200;
-    } catch (_) {
-      return false;
-    }
-  }
 
   Future<void> _notifySyncCompletion(String userId) async {
     try {
@@ -351,4 +328,14 @@ class SyncService {
       rethrow;
     }
   }
+}
+
+/// Résultat d'un envoi de la file de synchronisation.
+class _Resultat {
+  final bool ok;
+  final bool definitif;
+  final String message;
+  const _Resultat.ok() : ok = true, definitif = false, message = '';
+  const _Resultat.definitif(this.message) : ok = false, definitif = true;
+  const _Resultat.transitoire(this.message) : ok = false, definitif = false;
 }

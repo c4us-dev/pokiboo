@@ -111,7 +111,7 @@ class _LoginScreenState extends State<LoginScreen> {
             'userPhone': userData['userPhone'],
             'userProfile': profileValue,
             'codeStructure': codeStructure,
-            'codeUser': serverCodeUser.isNotEmpty ? serverCodeUser : passwordValue,
+            'codeUser': serverCodeUser.isNotEmpty ? serverCodeUser : null,
             'isActive': 1,
             'updatedAt': DateTime.now().toIso8601String(),
           };
@@ -190,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
             'userPhone': userData['userPhone'],
             'userProfile': profileValue,
             'codeStructure': codeStructure,
-            'codeUser': userData['codeUser'] ?? password,
+            'codeUser': userData['codeUser'],
             'isActive': 1,
             'updatedAt': DateTime.now().toIso8601String(),
           };
@@ -271,7 +271,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       String dynamicNewPin = _newPinController.text.trim();
 
-                      bool updateSuccess = await _userService.changeFirstPassword(userId, dynamicNewPin);
+                      bool updateSuccess = await _userService.changeFirstPassword(userId, dynamicNewPin, oldPassword: _passwordController.text.trim());
                       setDialogState(() => _isDialogLoading = false);
 
                       if (updateSuccess) {
@@ -360,7 +360,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
                       if (context.mounted) {
                         Navigator.pop(dialogContext);
-                        _showSnackBar("Instructions envoyées avec succès (Email ou WhatsApp) ! 📩", Colors.green);
+                        _showSnackBar("Si ce compte a une adresse email, un code PIN temporaire vient d'y être envoyé 📩", Colors.green);
                       }
                     } catch (e) {
                       setDialogState(() => _isDialogLoading = false);
