@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:math';
 import 'package:pokiboo/utils/app_exception.dart';
 import 'package:flutter/material.dart';
@@ -84,7 +85,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
           title: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
+              Icon(Icons.warning_amber_rounded, color: AppColors.primary, size: 28),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -92,7 +93,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   style: TextStyle(
                     fontSize: 17,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
+                    color: AppColors.ink,
                   ),
                 ),
               ),
@@ -106,7 +107,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 exception.message,
                 style: const TextStyle(
                   fontSize: 13,
-                  color: Color(0xFF475569),
+                  color: AppColors.inkSoft,
                   height: 1.4,
                 ),
               ),
@@ -114,13 +115,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.08),
+                  color: AppColors.primary.withOpacity(0.08),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.orange.withOpacity(0.2)),
+                  border: Border.all(color: AppColors.primary.withOpacity(0.2)),
                 ),
                 child: const Row(
                   children: [
-                    Icon(Icons.workspace_premium_rounded, color: Colors.orange, size: 20),
+                    Icon(Icons.workspace_premium_rounded, color: AppColors.primary, size: 20),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -128,7 +129,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: Color(0xFF1E293B),
+                          color: AppColors.ink,
                         ),
                       ),
                     ),
@@ -146,7 +147,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               },
               child: const Text(
                 "Fermer",
-                style: TextStyle(color: Color(0xFF64748B), fontWeight: FontWeight.bold),
+                style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.bold),
               ),
             ),
             ElevatedButton(
@@ -155,7 +156,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 if (mounted) Navigator.pushNamed(context, '/subscription');
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.orange,
+                backgroundColor: AppColors.primary,
                 elevation: 0,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -201,7 +202,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showSnackBar("Impossible d'ouvrir l'application sélectionnée ❌ ($e)", Colors.red);
+        _showSnackBar("Impossible d'ouvrir l'application sélectionnée ❌ ($e)", AppColors.danger);
       }
     }
   }
@@ -224,12 +225,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               const Text(
                 "Collaborateur créé avec succès !",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.ink),
               ),
               const SizedBox(height: 5),
               Text(
                 "Code PIN généré : $pin",
-                style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 13),
+                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 13),
               ),
               const SizedBox(height: 15),
 
@@ -240,24 +241,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   if (mounted) {
                     Navigator.pop(bottomSheetContext);
                     Navigator.pop(context);
-                    _showSnackBar("Message copié dans le presse-papier ! 📋", Colors.green);
+                    _showSnackBar("Message copié dans le presse-papier ! 📋", AppColors.success);
                   }
                 },
-                icon: const Icon(Icons.copy_rounded, size: 18, color: Color(0xFF1E293B)),
-                label: const Text("Copier le message d'accès", style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold)),
+                icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.ink),
+                label: const Text("Copier le message d'accès", style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold)),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 44),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  side: BorderSide(color: Colors.grey.shade300),
+                  side: BorderSide(color: AppColors.border),
                 ),
               ),
               const SizedBox(height: 10),
               const Divider(),
 
               ListTile(
-                leading: const Icon(Icons.phone_android, color: Colors.green, size: 24),
+                leading: const Icon(Icons.phone_android, color: AppColors.success, size: 24),
                 title: const Text("Envoyer via WhatsApp", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text("Ouvre WhatsApp avec le message pré-rempli", style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                subtitle: const Text("Ouvre WhatsApp avec le message pré-rempli", style: TextStyle(fontSize: 11, color: AppColors.muted)),
                 onTap: () async {
                   Navigator.pop(bottomSheetContext);
                   await _sendAccessCode('whatsapp', phone, userName, pin);
@@ -265,9 +266,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(Icons.message, color: Colors.blue, size: 24),
+                leading: const Icon(Icons.message, color: AppColors.info, size: 24),
                 title: const Text("Envoyer par SMS", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                subtitle: const Text("Futur canal automatisé / application SMS", style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                subtitle: const Text("Futur canal automatisé / application SMS", style: TextStyle(fontSize: 11, color: AppColors.muted)),
                 onTap: () async {
                   Navigator.pop(bottomSheetContext);
                   // TODO: Implémenter ton futur service SMS ici
@@ -287,7 +288,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     if (!await NetworkChecker.isBackendAccessible()) {
-      _showSnackBar("OFFLINE_ERROR|Connexion requise pour cette action.", Colors.red);
+      _showSnackBar("OFFLINE_ERROR|Connexion requise pour cette action.", AppColors.danger);
       return;
     }
 
@@ -337,7 +338,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (success) {
         if (mounted) {
           if (widget.isFromLogin) {
-            _showSnackBar("SUCCÈS|Compte Super admin configuré avec succès !", Colors.green);
+            _showSnackBar("SUCCÈS|Compte Super admin configuré avec succès !", AppColors.success);
             Navigator.pop(context);
           } else {
             _showShareOptions(targetPhone, targetName, finalPassword);
@@ -352,7 +353,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (appErr.code == "QUOTA_EXCEEDED") {
         _showQuotaLimitDialog(appErr);
       } else {
-        _showSnackBar("[${appErr.code}] ${appErr.message}", Colors.red);
+        _showSnackBar("[${appErr.code}] ${appErr.message}", AppColors.danger);
       }
     }
   }
@@ -372,21 +373,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     if (_isCheckingConnectivity) {
       return const Scaffold(
-        backgroundColor: Color(0xFFF8F9FA),
+        backgroundColor: AppColors.background,
         body: Center(
-          child: CircularProgressIndicator(color: Colors.orange),
+          child: CircularProgressIndicator(color: AppColors.primary),
         ),
       );
     }
 
     if (!_isOnline) {
       return Scaffold(
-        backgroundColor: const Color(0xFFF8F9FA),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Color(0xFF1E293B)),
+            icon: const Icon(Icons.arrow_back, color: AppColors.ink),
             onPressed: () => Navigator.pop(context),
           ),
         ),
@@ -399,10 +400,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24.0),
-                border: Border.all(color: Colors.grey.shade200, width: 1),
+                border: Border.all(color: AppColors.border, width: 1),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
+                    color: AppColors.ink.withOpacity(0.04),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -412,18 +413,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Icon(Icons.cloud_off_rounded, size: 64, color: Colors.orange),
+                  const Icon(Icons.cloud_off_rounded, size: 64, color: AppColors.primary),
                   const SizedBox(height: 20),
                   const Text(
                     "Serveur Central Injoignable",
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.ink),
                   ),
                   const SizedBox(height: 10),
                   const Text(
                     "L'application n'arrive pas à joindre les services de synchronisation réseau. L'enregistrement de nouveaux comptes est désactivé en mode hors-ligne.",
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.5),
+                    style: TextStyle(fontSize: 13, color: AppColors.muted, height: 1.5),
                   ),
                   const SizedBox(height: 24),
                   SizedBox(
@@ -433,7 +434,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       icon: const Icon(Icons.sync_rounded, color: Colors.white, size: 16),
                       label: const Text("TENTER UNE RECONNEXION", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13)),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.orange,
+                        backgroundColor: AppColors.primary,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         elevation: 0,
                       ),
@@ -448,16 +449,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
           widget.isFromLogin ? "Initialisation Super admin" : "Nouvel Utilisateur",
-          style: const TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold, fontSize: 16),
+          style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 16),
         ),
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        iconTheme: const IconThemeData(color: Color(0xFF1E293B)),
+        iconTheme: const IconThemeData(color: AppColors.ink),
       ),
       body: SafeArea(
         child: Center(
@@ -469,10 +470,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24.0),
-                border: Border.all(color: Colors.grey.shade200, width: 1),
+                border: Border.all(color: AppColors.border, width: 1),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
+                    color: AppColors.ink.withOpacity(0.04),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -487,9 +488,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color: Colors.orange.withOpacity(0.08),
+                          color: AppColors.primary.withOpacity(0.08),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.orange.withOpacity(0.2)),
+                          border: Border.all(color: AppColors.primary.withOpacity(0.2)),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -498,7 +499,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               width: 6,
                               height: 6,
                               decoration: const BoxDecoration(
-                                color: Colors.orange,
+                                color: AppColors.primary,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -508,7 +509,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               style: const TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,
-                                color: Colors.orange,
+                                color: AppColors.primary,
                                 letterSpacing: 1.0,
                               ),
                             ),
@@ -517,7 +518,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    const Divider(color: Color(0xFFF1F5F9), thickness: 1),
+                    const Divider(color: AppColors.background, thickness: 1),
                     const SizedBox(height: 16),
                     _buildTextField(nameController, 'Nom complet', Icons.person_outline_rounded, TextInputType.name),
                     const SizedBox(height: 12),
@@ -534,18 +535,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.orange.withOpacity(0.06),
+                          color: AppColors.primary.withOpacity(0.06),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.orange.withOpacity(0.2)),
+                          border: Border.all(color: AppColors.primary.withOpacity(0.2)),
                         ),
                         child: const Row(
                           children: [
-                            Icon(Icons.info_outline_rounded, color: Colors.orange, size: 18),
+                            Icon(Icons.info_outline_rounded, color: AppColors.primary, size: 18),
                             SizedBox(width: 10),
                             Expanded(
                               child: Text(
                                 "Le code PIN sera généré automatiquement et pourra être copié ou partagé via WhatsApp/SMS.",
-                                style: TextStyle(color: Color(0xFF475569), fontSize: 11, fontWeight: FontWeight.w500, height: 1.3),
+                                style: TextStyle(color: AppColors.inkSoft, fontSize: 11, fontWeight: FontWeight.w500, height: 1.3),
                               ),
                             ),
                           ],
@@ -554,13 +555,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ],
                     const SizedBox(height: 16),
                     if (!widget.isFromLogin) ...[
-                      const Text("Type de profil d'accès :", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1E293B))),
+                      const Text("Type de profil d'accès :", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.ink)),
                       const SizedBox(height: 8),
                       Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8F9FA),
+                          color: AppColors.background,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey.shade200),
+                          border: Border.all(color: AppColors.border),
                         ),
                         child: Column(
                           children: [
@@ -574,19 +575,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF8F9FA),
+                          color: AppColors.background,
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.grey.shade200),
+                          border: Border.all(color: AppColors.border),
                         ),
                         child: const Row(
                           children: [
-                            Icon(Icons.admin_panel_settings_rounded, color: Colors.orange, size: 18),
+                            Icon(Icons.admin_panel_settings_rounded, color: AppColors.primary, size: 18),
                             SizedBox(width: 10),
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text("Profil assigné : Super admin", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF1E293B))),
-                                Text("Gestionnaire suprême de la plateforme.", style: TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                                Text("Profil assigné : Super admin", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.ink)),
+                                Text("Gestionnaire suprême de la plateforme.", style: TextStyle(fontSize: 11, color: AppColors.muted)),
                               ],
                             ),
                           ],
@@ -600,7 +601,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       child: ElevatedButton(
                         onPressed: isLoading ? null : handleRegister,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.orange,
+                          backgroundColor: AppColors.primary,
                           elevation: 0,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
@@ -632,18 +633,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildTextField(TextEditingController controller, String label, IconData icon, TextInputType type) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8F9FA),
+        color: AppColors.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppColors.border),
       ),
       child: TextFormField(
         controller: controller,
         keyboardType: type,
-        style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+        style: const TextStyle(fontSize: 13, color: AppColors.ink),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-          prefixIcon: Icon(icon, color: Colors.orange, size: 18),
+          labelStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
+          prefixIcon: Icon(icon, color: AppColors.primary, size: 18),
           filled: true,
           fillColor: Colors.transparent,
           border: InputBorder.none,
@@ -664,9 +665,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildPasswordField(TextEditingController controller, String label, bool obscure, VoidCallback toggle, {bool isConfirm = false}) {
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFFF8F9FA),
+        color: AppColors.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: AppColors.border),
       ),
       child: TextFormField(
         controller: controller,
@@ -674,13 +675,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
         keyboardType: TextInputType.number,
         maxLength: 4,
         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        style: const TextStyle(fontSize: 13, color: Color(0xFF1E293B)),
+        style: const TextStyle(fontSize: 13, color: AppColors.ink),
         decoration: InputDecoration(
           labelText: label,
-          labelStyle: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-          prefixIcon: Icon(isConfirm ? Icons.lock_outline_rounded : Icons.lock_rounded, color: Colors.orange, size: 18),
+          labelStyle: const TextStyle(fontSize: 13, color: AppColors.muted),
+          prefixIcon: Icon(isConfirm ? Icons.lock_outline_rounded : Icons.lock_rounded, color: AppColors.primary, size: 18),
           suffixIcon: IconButton(
-            icon: Icon(obscure ? Icons.visibility_off : Icons.visibility, color: const Color(0xFF64748B), size: 18),
+            icon: Icon(obscure ? Icons.visibility_off : Icons.visibility, color: AppColors.muted, size: 18),
             onPressed: toggle,
           ),
           filled: true,
@@ -701,10 +702,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Widget _buildRadio(String value) {
     return RadioListTile<String>(
-      title: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: Color(0xFF1E293B))),
+      title: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.ink)),
       value: value,
       groupValue: userProfile,
-      activeColor: Colors.orange,
+      activeColor: AppColors.primary,
       dense: true,
       onChanged: (val) => setState(() => userProfile = val!),
     );

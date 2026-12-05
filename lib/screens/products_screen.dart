@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import 'package:provider/provider.dart';
 import '../services/product_service.dart';
 import '../providers/cart_provider.dart';
@@ -64,7 +66,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       setState(() => isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Erreur : $e"), backgroundColor: Colors.red),
+          SnackBar(content: Text("Erreur : $e"), backgroundColor: AppColors.danger),
         );
       }
     }
@@ -73,17 +75,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2), // Fond crème propre
+      backgroundColor: AppColors.background, // Fond crème propre
       appBar: AppBar(
         title: Text(widget.categoryName,
-            style: const TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
+            style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         centerTitle: true,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1.0),
-          child: Container(color: Colors.grey.withOpacity(0.2), height: 1.0),
+          child: Container(color: AppColors.muted.withOpacity(0.2), height: 1.0),
         ),
         actions: [
           // 🛒 Icône Panier avec badge
@@ -103,7 +105,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                         ? Container(
                       padding: const EdgeInsets.all(2),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFF9800),
+                        color: AppColors.primary,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
@@ -129,12 +131,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: "Rechercher...",
-                prefixIcon: const Icon(Icons.search, color: Colors.grey),
+                prefixIcon: const Icon(Icons.search, color: AppColors.muted),
                 filled: true,
                 fillColor: Colors.white,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
-                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: Colors.grey.shade200)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: AppColors.border)),
               ),
             ),
           ),
@@ -142,7 +144,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           // 🧾 Grille des produits
           Expanded(
             child: isLoading
-                ? const Center(child: CircularProgressIndicator(color: Color(0xFFFF9800)))
+                ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
                 : filteredProducts.isEmpty
                 ? const Center(child: Text("Aucun produit trouvé"))
                 : GridView.builder(
@@ -169,8 +171,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.grey.shade100),
-                      boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
+                      border: Border.all(color: AppColors.background),
+                      boxShadow: [BoxShadow(color: AppColors.ink.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4))],
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,8 +194,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
                               Text(nom, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                                   maxLines: 1, overflow: TextOverflow.ellipsis),
                               const SizedBox(height: 4),
-                              Text("$prix FCFA",
-                                  style: const TextStyle(color: Color(0xFFFF9800), fontWeight: FontWeight.w900)),
+                              Text(fcfa(prix),
+                                  style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w900)),
                             ],
                           ),
                         ),
@@ -211,9 +213,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
   Widget _buildPlaceholder() {
     return Container(
-      color: Colors.grey.shade50,
+      color: AppColors.surfaceAlt,
       width: double.infinity,
-      child: const Icon(Icons.image_outlined, color: Colors.grey, size: 40),
+      child: const Icon(Icons.image_outlined, color: AppColors.muted, size: 40),
     );
   }
 }

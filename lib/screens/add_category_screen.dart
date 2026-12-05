@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -126,7 +127,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
+              Icon(Icons.warning_amber_rounded, color: AppColors.primary, size: 28),
               SizedBox(width: 10),
               Text(
                 "Limite atteinte",
@@ -152,7 +153,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           actions: [
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -191,7 +192,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Catégorie ajoutée !"), backgroundColor: Colors.green),
+          const SnackBar(content: Text("Catégorie ajoutée !"), backgroundColor: AppColors.success),
         );
         Navigator.pop(context);
       }
@@ -203,7 +204,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           _showLimitReachedDialog();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Erreur: $errorMsg"), backgroundColor: Colors.red),
+            SnackBar(content: Text("Erreur: $errorMsg"), backgroundColor: AppColors.danger),
           );
         }
       }
@@ -216,24 +217,24 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
     return InputDecoration(
       labelText: label,
       errorText: error,
-      prefixIcon: Icon(icon, color: Colors.orange.shade700),
+      prefixIcon: Icon(icon, color: AppColors.primaryDark),
       suffixIcon: isChecking
           ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))
-          : (isValid ? const Icon(Icons.check_circle, color: Colors.green) : null),
+          : (isValid ? const Icon(Icons.check_circle, color: AppColors.success) : null),
       filled: true,
-      fillColor: const Color(0xFFFAFAFA),
+      fillColor: AppColors.background,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade300),
+        borderSide: BorderSide(color: AppColors.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade200),
+        borderSide: BorderSide(color: AppColors.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFFF9800), width: 1.5),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
       ),
     );
   }
@@ -241,11 +242,11 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("Ajouter une catégorie", style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: Column(
@@ -253,7 +254,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           if (!_isOnline)
             Container(
               width: double.infinity,
-              color: Colors.redAccent,
+              color: AppColors.danger,
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: const Text(
                 "⚠️ Mode hors-ligne. Enregistrement impossible.",
@@ -272,10 +273,10 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: AppColors.border),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.03),
+                        color: AppColors.ink.withOpacity(0.03),
                         blurRadius: 10,
                         offset: const Offset(0, 4),
                       ),
@@ -301,19 +302,19 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
                           height: 140,
                           width: double.infinity,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFAFAFA),
+                            color: AppColors.background,
                             borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
+                            border: Border.all(color: AppColors.border, style: BorderStyle.solid),
                           ),
                           child: _imageFile == null
                               ? Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.add_a_photo_outlined, color: Colors.orange.shade700, size: 36),
+                              Icon(Icons.add_a_photo_outlined, color: AppColors.primaryDark, size: 36),
                               const SizedBox(height: 8),
                               Text(
                                 "Ajouter une image",
-                                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                                style: TextStyle(color: AppColors.muted, fontSize: 13),
                               ),
                             ],
                           )
@@ -349,8 +350,8 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
                         child: ElevatedButton.icon(
                           onPressed: (_isLoading || !_isOnline || _nameError != null) ? null : _saveCategory,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF9800),
-                            disabledBackgroundColor: Colors.grey.shade300,
+                            backgroundColor: AppColors.primary,
+                            disabledBackgroundColor: AppColors.border,
                             foregroundColor: Colors.white,
                             elevation: 0,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),

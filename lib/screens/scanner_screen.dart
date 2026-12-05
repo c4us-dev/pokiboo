@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 class ScannerScreen extends StatefulWidget {
@@ -34,7 +35,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         actions: [
           IconButton(
@@ -43,14 +44,14 @@ class _ScannerScreenState extends State<ScannerScreen> {
               builder: (context, state, child) {
                 return Icon(
                   state.torchState == TorchState.on ? Icons.flash_on : Icons.flash_off,
-                  color: state.torchState == TorchState.on ? Colors.orange : Colors.grey,
+                  color: state.torchState == TorchState.on ? AppColors.primary : AppColors.muted,
                 );
               },
             ),
             onPressed: () => _controller.toggleTorch(),
           ),
           IconButton(
-            icon: const Icon(Icons.flip_camera_ios, color: Colors.grey),
+            icon: const Icon(Icons.flip_camera_ios, color: AppColors.muted),
             onPressed: () => _controller.switchCamera(),
           ),
         ],
@@ -88,7 +89,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
               width: 260,
               height: 260,
               decoration: BoxDecoration(
-                border: Border.all(color: const Color(0xFFFF9800), width: 3),
+                border: Border.all(color: AppColors.primary, width: 3),
                 borderRadius: BorderRadius.circular(20),
               ),
             ),

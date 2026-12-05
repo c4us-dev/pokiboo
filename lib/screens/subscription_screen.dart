@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import '../services/subscription_service.dart';
 import '../models/subscription_plan.dart';
 import 'add_structure_screen.dart';
@@ -31,7 +32,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F4),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
           widget.structureId != null ? "RENOUVELER L'ABONNEMENT" : "CHOISIR UN PLAN",
@@ -39,7 +40,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         ),
         elevation: 0,
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         centerTitle: true,
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -57,7 +58,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         future: _plansFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator(color: Color(0xFFFF9800)));
+            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
           }
           if (snapshot.hasError) return Center(child: Text("Erreur : ${snapshot.error}"));
           if (!snapshot.hasData || snapshot.data!.isEmpty) return const Center(child: Text("Aucun plan disponible."));
@@ -79,7 +80,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 child: Text(
                   "Aucun plan égal ou inférieur disponible pour le moment.",
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16, color: Colors.grey, fontWeight: FontWeight.bold),
+                  style: TextStyle(fontSize: 16, color: AppColors.muted, fontWeight: FontWeight.bold),
                 ),
               ),
             );
@@ -102,7 +103,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
+                      color: AppColors.ink.withOpacity(0.05),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     )
@@ -133,8 +134,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           Row(
                             children: [
                               CircleAvatar(
-                                backgroundColor: (plan.color ?? Colors.orange).withOpacity(0.1),
-                                child: Icon(plan.icon ?? Icons.star, color: plan.color ?? Colors.orange),
+                                backgroundColor: (plan.color ?? AppColors.primary).withOpacity(0.1),
+                                child: Icon(plan.icon ?? Icons.star, color: plan.color ?? AppColors.primary),
                               ),
                               const SizedBox(width: 15),
                               Expanded(
@@ -148,7 +149,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                     Text(
                                       plan.price,
                                       style: TextStyle(
-                                        color: plan.color ?? Colors.orange,
+                                        color: plan.color ?? AppColors.primary,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
                                       ),
@@ -165,12 +166,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.check, color: plan.color ?? Colors.orange, size: 18),
+                                    Icon(Icons.check, color: plan.color ?? AppColors.primary, size: 18),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
                                         f.trim(),
-                                        style: TextStyle(color: Colors.grey.shade700),
+                                        style: TextStyle(color: AppColors.muted),
                                       ),
                                     ),
                                   ],
@@ -182,7 +183,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             decoration: BoxDecoration(
-                              color: plan.color ?? Colors.orange,
+                              color: plan.color ?? AppColors.primary,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: const Center(

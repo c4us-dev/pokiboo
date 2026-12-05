@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import 'dart:io';
 
 import 'package:pokiboo/services/customer_service.dart';
@@ -85,7 +87,7 @@ class _CartScreenState extends State<CartScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const Center(child: CircularProgressIndicator(color: Colors.orange)),
+      builder: (_) => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
     );
 
     try {
@@ -104,7 +106,7 @@ class _CartScreenState extends State<CartScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(isPaye ? "Paiement réussi !" : "Commande enregistrée"),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.success,
             ),
           );
           Navigator.pop(context); // Quitter le panier
@@ -119,8 +121,8 @@ class _CartScreenState extends State<CartScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: Color(0xFFF8F9FA),
-        body: Center(child: CircularProgressIndicator(color: Colors.orange)),
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
 
@@ -128,14 +130,14 @@ class _CartScreenState extends State<CartScreen> {
     cart.setStructure(_currentStructureId);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("Panier", style: TextStyle(fontWeight: FontWeight.w800)),
         backgroundColor: Colors.white,
         elevation: 0,
       ),
       body: cart.items.isEmpty
-          ? const Center(child: Text("Votre panier est vide", style: TextStyle(fontSize: 16, color: Colors.grey)))
+          ? const Center(child: Text("Votre panier est vide", style: TextStyle(fontSize: 16, color: AppColors.muted)))
           : Column(
         children: [
           Expanded(
@@ -150,17 +152,17 @@ class _CartScreenState extends State<CartScreen> {
                   decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
                   child: ListTile(
                     title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text("${item.price} FCFA"),
+                    subtitle: Text(fcfa(item.price)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         IconButton(
-                          icon: const Icon(Icons.remove_circle_outline, color: Colors.orange),
+                          icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary),
                           onPressed: () => cart.removeSingleItem(item.id),
                         ),
                         Text("${item.quantity.toInt()}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                         IconButton(
-                          icon: const Icon(Icons.add_circle_outline, color: Colors.orange),
+                          icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
                           onPressed: () => cart.addItem(item.id, item.name, item.price, item.imageUrl, 1),
                         ),
                       ],
@@ -189,7 +191,7 @@ class _CartScreenState extends State<CartScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text("Total à payer", style: TextStyle(fontSize: 16)),
-              Text("${cart.totalAmount} FCFA", style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+              Text(fcfa(cart.totalAmount), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
             ],
           ),
           const SizedBox(height: 20),
@@ -209,7 +211,7 @@ class _CartScreenState extends State<CartScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                   onPressed: () => _afficherChoixPaiement(context, cart),
                   child: const Text("PAYER", style: TextStyle(color: Colors.white)),
                 ),
@@ -223,11 +225,11 @@ class _CartScreenState extends State<CartScreen> {
 
   void _afficherChoixPaiement(BuildContext context, CartProvider cart) {
     final modes = [
-      {"name": "Orange Money", "icon": Icons.phone_android, "color": Colors.orange},
-      {"name": "Wave", "icon": Icons.payment, "color": Colors.blue},
-      {"name": "Moov Money", "icon": Icons.sim_card, "color": Colors.green},
-      {"name": "SANK", "icon": Icons.account_balance_wallet, "color": Colors.purple},
-      {"name": "Espèces", "icon": Icons.money, "color": Colors.teal},
+      {"name": "Orange Money", "icon": Icons.phone_android, "color": AppColors.primary},
+      {"name": "Wave", "icon": Icons.payment, "color": AppColors.info},
+      {"name": "Moov Money", "icon": Icons.sim_card, "color": AppColors.success},
+      {"name": "SANK", "icon": Icons.account_balance_wallet, "color": AppColors.violet},
+      {"name": "Espèces", "icon": Icons.money, "color": AppColors.success},
     ];
 
     showModalBottomSheet(
@@ -442,7 +444,7 @@ class _CustomerDialogState extends State<CustomerDialog> {
             const CircleAvatar(
               radius: 30,
               backgroundColor: Color(0xFFFFF3E0),
-              child: Icon(Icons.person, size: 40, color: Colors.orange),
+              child: Icon(Icons.person, size: 40, color: AppColors.primary),
             ),
             const SizedBox(height: 15),
             const Text("Informations Client", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
@@ -461,7 +463,7 @@ class _CustomerDialogState extends State<CustomerDialog> {
                 suffixIcon: _isSearching
                     ? const Padding(
                   padding: EdgeInsets.all(12.0),
-                  child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.orange)),
+                  child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary)),
                 )
                     : null,
               ),
@@ -485,7 +487,7 @@ class _CustomerDialogState extends State<CustomerDialog> {
               height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.orange,
+                  backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: () async {

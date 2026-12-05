@@ -1,3 +1,3 @@
-const String baseUrl = "https://api.c4uslabs.io";
-
-// IP de 10.38.83.100 ton backend10.100.0.207 10.58.109.207. 192.168.11.16310.139.68.207  172.23.107.207
+/// Adresse de l'API. Production par défaut ; pour tester avec un serveur local :
+///   flutter run --dart-define=API_URL=http://10.0.2.2:8080
+const String baseUrl = String.fromEnvironment('API_URL', defaultValue: 'https://api.c4uslabs.io');

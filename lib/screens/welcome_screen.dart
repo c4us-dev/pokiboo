@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/screens/login_screen.dart';
 import 'package:pokiboo/screens/register_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -26,7 +27,7 @@ class WelcomeScreen extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Impossible d'ouvrir WhatsApp ❌ ($e)"),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -36,7 +37,7 @@ class WelcomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -47,10 +48,10 @@ class WelcomeScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(24.0),
-                border: Border.all(color: Colors.grey.shade200, width: 1),
+                border: Border.all(color: AppColors.border, width: 1),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
+                    color: AppColors.ink.withOpacity(0.04),
                     blurRadius: 20,
                     offset: const Offset(0, 10),
                   ),
@@ -64,9 +65,9 @@ class WelcomeScreen extends StatelessWidget {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
-                        color: Colors.orange.withOpacity(0.08),
+                        color: AppColors.primary.withOpacity(0.08),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.orange.withOpacity(0.2)),
+                        border: Border.all(color: AppColors.primary.withOpacity(0.2)),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -75,7 +76,7 @@ class WelcomeScreen extends StatelessWidget {
                             width: 6,
                             height: 6,
                             decoration: const BoxDecoration(
-                              color: Colors.orange,
+                              color: AppColors.primary,
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -85,7 +86,7 @@ class WelcomeScreen extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.w700,
-                              color: Colors.orange,
+                              color: AppColors.primary,
                               letterSpacing: 1.0,
                             ),
                           ),
@@ -103,13 +104,13 @@ class WelcomeScreen extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.orange.withOpacity(0.1),
+                          color: AppColors.primary.withOpacity(0.1),
                           shape: BoxShape.circle,
                         ),
                         child: const Icon(
                           Icons.insights_rounded,
                           size: 40,
-                          color: Colors.orange,
+                          color: AppColors.primary,
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -118,7 +119,7 @@ class WelcomeScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 26,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF1E293B),
+                          color: AppColors.ink,
                           letterSpacing: 1.5,
                         ),
                       ),
@@ -129,23 +130,23 @@ class WelcomeScreen extends StatelessWidget {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
-                          color: Color(0xFF64748B),
+                          color: AppColors.muted,
                         ),
                       ),
                     ],
                   ),
 
                   const SizedBox(height: 18),
-                  const Divider(color: Color(0xFFF1F5F9), thickness: 1),
+                  const Divider(color: AppColors.background, thickness: 1),
                   const SizedBox(height: 14),
 
                   // ⭐ Liste des points forts avec icônes
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8F9FA),
+                      color: AppColors.background,
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: Colors.grey.shade200),
+                      border: Border.all(color: AppColors.border),
                     ),
                     child: Column(
                       children: [
@@ -177,7 +178,7 @@ class WelcomeScreen extends StatelessWidget {
                               );
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.orange,
+                              backgroundColor: AppColors.primary,
                               elevation: 0,
                               padding: EdgeInsets.zero,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -212,7 +213,7 @@ class WelcomeScreen extends StatelessWidget {
                               );
                             },
                             style: OutlinedButton.styleFrom(
-                              side: const BorderSide(color: Colors.orange, width: 1.5),
+                              side: const BorderSide(color: AppColors.primary, width: 1.5),
                               padding: EdgeInsets.zero,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               backgroundColor: Colors.white,
@@ -220,11 +221,11 @@ class WelcomeScreen extends StatelessWidget {
                             child: const Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.person_add_outlined, color: Colors.orange, size: 15),
+                                Icon(Icons.person_add_outlined, color: AppColors.primary, size: 15),
                                 SizedBox(height: 2),
                                 Text(
                                   "INSCRIPTION",
-                                  style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 0.3),
+                                  style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 10, letterSpacing: 0.3),
                                 ),
                               ],
                             ),
@@ -278,10 +279,10 @@ class WelcomeScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(6),
           decoration: BoxDecoration(
-            color: Colors.orange.withOpacity(0.1),
+            color: AppColors.primary.withOpacity(0.1),
             borderRadius: BorderRadius.circular(8),
           ),
-          child: Icon(icon, size: 16, color: Colors.orange),
+          child: Icon(icon, size: 16, color: AppColors.primary),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -293,7 +294,7 @@ class WelcomeScreen extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
+                  color: AppColors.ink,
                 ),
               ),
               const SizedBox(height: 2),
@@ -302,7 +303,7 @@ class WelcomeScreen extends StatelessWidget {
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w400,
-                  color: Color(0xFF64748B),
+                  color: AppColors.muted,
                   height: 1.3,
                 ),
               ),

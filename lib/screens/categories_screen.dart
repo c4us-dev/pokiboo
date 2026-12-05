@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import 'package:pokiboo/screens/home_screen.dart';
 import 'package:pokiboo/screens/notifications_screen.dart';
 import 'package:pokiboo/screens/scanner_screen.dart';
@@ -96,10 +98,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
   /// Chargement des données locales
   Future<void> _loadFromLocalDatabase() async {
     try {
-      final localCats = await _dbHelper.getCategoriesByStructureLocal(widget.structureId);
-      final localProds = await _dbHelper.getProductsByStructureLocal(widget.structureId);
-      final localAlerts = await _dbHelper.getProductsInAlert(widget.structureId);
-      final localOrders = await _dbHelper.getLocalCommands(widget.structureId);
+      // Les quatre lectures en parallèle plutôt qu'à la suite
+      final r = await Future.wait<List<dynamic>>([
+        _dbHelper.getCategoriesByStructureLocal(widget.structureId),
+        _dbHelper.getProductsByStructureLocal(widget.structureId),
+        _dbHelper.getProductsInAlert(widget.structureId),
+        _dbHelper.getLocalCommands(widget.structureId),
+      ]);
+      final localCats = r[0], localProds = r[1], localAlerts = r[2], localOrders = r[3];
 
       if (mounted) {
         setState(() {
@@ -198,7 +204,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text("Ajouté : ${product['productName']}"),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.success,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -208,7 +214,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text("Aucun produit trouvé."),
-              backgroundColor: Colors.red,
+              backgroundColor: AppColors.danger,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -217,13 +223,20 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
     }
   }
 
-  Widget _buildActionButton(IconData icon, VoidCallback onPressed) {
+  Widget _buildActionButton(IconData icon, String tooltip, VoidCallback onPressed) {
     return IconButton(
-      padding: EdgeInsets.zero,
-      constraints: const BoxConstraints(),
-      icon: Icon(icon, size: 26),
-      color: Colors.black,
+      tooltip: tooltip,
+      icon: Icon(icon, size: 24),
+      color: AppColors.ink,
       onPressed: onPressed,
+    );
+  }
+
+  void _allerAccueil() {
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (route) => false,
     );
   }
 
@@ -232,64 +245,87 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
     bool isTrulyEmpty = !isLoading && categories.isEmpty && allProducts.isEmpty;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.black87, size: 22),
+          icon: const Icon(Icons.arrow_back_rounded),
+          tooltip: "Retour",
           onPressed: () => Navigator.of(context).pop(),
         ),
         titleSpacing: 0,
-        title: isTrulyEmpty
-            ? Text(
-          widget.structureName.isNotEmpty ? widget.structureName : "Catalogue",
-          style: const TextStyle(color: Colors.black87, fontSize: 18, fontWeight: FontWeight.bold),
-        )
-            : Padding(
-          padding: const EdgeInsets.only(right: 8.0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildActionButton(Icons.qr_code_scanner, _scanAndFindProduct),
-              Badge(
-                isLabelVisible: _pendingOrdersCount > 0,
-                label: Text("$_pendingOrdersCount",
-                    style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-                backgroundColor: Colors.orange,
-                child: _buildActionButton(
-                  Icons.receipt_long_outlined,
-                      () async {
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.structureName.isNotEmpty ? widget.structureName : "Catalogue",
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const Text("Caisse",
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.muted)),
+          ],
+        ),
+        actions: isTrulyEmpty
+            ? [
+                IconButton(
+                  tooltip: "Accueil",
+                  icon: const Icon(Icons.home_outlined),
+                  onPressed: _allerAccueil,
+                ),
+              ]
+            : [
+                _buildActionButton(Icons.qr_code_scanner_rounded, "Scanner un produit", _scanAndFindProduct),
+                Badge(
+                  isLabelVisible: _alertCount > 0,
+                  offset: const Offset(-4, 4),
+                  label: Text("$_alertCount",
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                  backgroundColor: AppColors.danger,
+                  child: _buildActionButton(Icons.notifications_none_rounded, "Alertes de stock", () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => NotificationsScreen(structureId: widget.structureId)),
+                    );
+                  }),
+                ),
+                Badge(
+                  isLabelVisible: _pendingOrdersCount > 0,
+                  offset: const Offset(-4, 4),
+                  label: Text("$_pendingOrdersCount",
+                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                  backgroundColor: AppColors.primary,
+                  child: _buildActionButton(Icons.receipt_long_outlined, "Ventes", () async {
                     await Navigator.push(
                       context,
-                      MaterialPageRoute(
-                        builder: (_) => OrdersScreen(structureName: widget.structureName), // 👈 Ajout du paramètre ici
-                      ),
+                      MaterialPageRoute(builder: (_) => OrdersScreen(structureName: widget.structureName)),
                     );
                     await _refreshOrdersOnly();
-                  },
+                  }),
                 ),
-              ),
-              _buildCartBadge(),
-              IconButton(
-                icon: const Icon(Icons.home_rounded, color: Color(0xFFFF9800), size: 26),
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                onPressed: () {
-                  Navigator.pushAndRemoveUntil(
-                    context,
-                    MaterialPageRoute(builder: (_) => const HomeScreen()),
-                        (route) => false,
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
+                PopupMenuButton<String>(
+                  tooltip: "Plus",
+                  icon: const Icon(Icons.more_vert_rounded),
+                  onSelected: (v) {
+                    if (v == 'accueil') _allerAccueil();
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'accueil',
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.home_outlined),
+                        title: Text("Accueil"),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(width: 4),
+              ],
       ),
+      floatingActionButton: isTrulyEmpty ? null : _buildCartBadge(),
       body: SafeArea(
         child: isLoading
-            ? const Center(child: CircularProgressIndicator(color: Colors.orange))
+            ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
             : isTrulyEmpty
             ? Center(
           child: Padding(
@@ -299,19 +335,19 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
               children: [
                 Container(
                   padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(color: Colors.grey.shade100, shape: BoxShape.circle),
-                  child: Icon(Icons.cloud_off_rounded, size: 64, color: Colors.grey.shade400),
+                  decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
+                  child: Icon(Icons.cloud_off_rounded, size: 64, color: AppColors.subtle),
                 ),
                 const SizedBox(height: 24),
                 const Text(
                   "Aucune donnée disponible",
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.ink),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   "Connectez-vous à Internet au moins une fois pour télécharger le catalogue de cette structure.",
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFF64748B), fontSize: 14, height: 1.4),
+                  style: TextStyle(color: AppColors.muted, fontSize: 14, height: 1.4),
                 ),
                 const SizedBox(height: 24),
                 Row(
@@ -320,7 +356,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                     OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        side: BorderSide(color: Colors.grey.shade400),
+                        side: BorderSide(color: AppColors.subtle),
                       ),
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.arrow_back, size: 18, color: Colors.black87),
@@ -329,7 +365,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                     const SizedBox(width: 12),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF9800),
+                        backgroundColor: AppColors.primary,
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       ),
                       onPressed: () {
@@ -350,7 +386,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
             : Column(
           children: [
             if (isOfflineMode) _buildOfflineBanner(),
-            _buildStructureHeader(),
+            const SizedBox(height: 12),
             _buildSearchBar(),
             _buildCategoryList(),
             Expanded(
@@ -381,62 +417,6 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
     );
   }
 
-  Widget _buildStructureHeader() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      width: double.infinity,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.orange.withOpacity(0.2)),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 5, offset: const Offset(0, 2))
-          ],
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.storefront, color: Colors.orange, size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                widget.structureName,
-                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.black87),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              icon: Badge(
-                isLabelVisible: _alertCount > 0,
-                label: Text("$_alertCount"),
-                backgroundColor: Colors.red,
-                child: const Icon(Icons.notifications_outlined, color: Colors.black54, size: 22),
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => NotificationsScreen(structureId: widget.structureId),
-                  ),
-                );
-              },
-            ),
-            const SizedBox(width: 15),
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-              icon: const Icon(Icons.chat_bubble_outline, color: Colors.black54, size: 22),
-              onPressed: () {},
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildSearchBar() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -444,7 +424,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
         controller: _searchController,
         decoration: InputDecoration(
           hintText: "Rechercher un produit...",
-          prefixIcon: const Icon(Icons.search, color: Colors.grey),
+          prefixIcon: const Icon(Icons.search, color: AppColors.muted),
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(
@@ -495,15 +475,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                     width: 60,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: isSelected ? Colors.orange : Colors.white,
+                      color: isSelected ? AppColors.primary : Colors.white,
                       border: Border.all(
-                        color: isSelected ? Colors.orange : Colors.grey.shade200,
+                        color: isSelected ? AppColors.primary : AppColors.border,
                         width: 2,
                       ),
                     ),
                     child: Center(
                       child: isAll
-                          ? Icon(Icons.apps, color: isSelected ? Colors.white : Colors.grey)
+                          ? Icon(Icons.apps, color: isSelected ? Colors.white : AppColors.muted)
                           : ClipOval(
                         child: ProductImageWidget(
                           key: ValueKey("cat_${cat['id']}"),
@@ -539,38 +519,39 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
       return const Center(
         child: Text(
           "Aucun produit trouvé",
-          style: TextStyle(color: Colors.grey, fontSize: 14),
+          style: TextStyle(color: AppColors.muted, fontSize: 14),
         ),
       );
     }
 
     return GridView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      // marge basse : le bouton panier flottant ne cache pas la dernière ligne
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        childAspectRatio: 0.75,
-        crossAxisSpacing: 16,
-        mainAxisSpacing: 16,
+        childAspectRatio: 0.78,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
       ),
       itemCount: filteredProducts.length,
       itemBuilder: (context, index) {
         final p = filteredProducts[index];
         final String imageUrl = p['photo'] ?? p['productPhotoUrl'] ?? '';
-        return GestureDetector(
-          onTap: () => _showFullDetails(p, imageUrl),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 10),
-              ],
-            ),
+        return Material(
+          color: AppColors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppSpace.radius),
+            side: const BorderSide(color: AppColors.border),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => _showFullDetails(p, imageUrl),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                  child: Container(
+                    color: AppColors.surfaceAlt,
                     child: ProductImageWidget(
                       key: ValueKey("prod_${p['id']}"),
                       localPath: p['photoPath'],
@@ -579,19 +560,36 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                  child: Row(
                     children: [
-                      Text(
-                        p['productName'] ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p['productName'] ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              fcfa(p['productPrice']),
+                              style: const TextStyle(
+                                  color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 14),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "${p['productPrice']} FCFA",
-                        style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.w900),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(Icons.add_rounded, color: AppColors.primary, size: 20),
                       ),
                     ],
                   ),
@@ -652,10 +650,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                                 ),
                               ),
                               Text(
-                                "${p['productPrice']} FCFA",
+                                fcfa(p['productPrice']),
                                 style: const TextStyle(
                                   fontSize: 18,
-                                  color: Colors.orange,
+                                  color: AppColors.primary,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
@@ -678,7 +676,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                                 ),
                               ),
                               IconButton(
-                                icon: const Icon(Icons.add_circle_outline, color: Colors.orange, size: 28),
+                                icon: const Icon(Icons.add_circle_outline, color: AppColors.primary, size: 28),
                                 onPressed: () => setModalState(() => quantity++),
                               ),
                             ],
@@ -686,7 +684,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                           const SizedBox(height: 20),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.orange,
+                              backgroundColor: AppColors.primary,
                               minimumSize: const Size(double.infinity, 55),
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                               elevation: 0,
@@ -712,14 +710,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                           ),
                           if (detailsList.isNotEmpty) ...[
                             const SizedBox(height: 25),
-                            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                            const Divider(height: 1, color: AppColors.background),
                             const SizedBox(height: 20),
                             const Text(
                               "Caractéristiques",
                               style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
-                                color: Color(0xFF1E293B),
+                                color: AppColors.ink,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -773,25 +771,28 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
     );
   }
 
+  /// Bouton panier flottant : visible dès qu'un article est ajouté, avec nombre et total.
   Widget _buildCartBadge() {
     return Consumer<CartProvider>(
-      builder: (context, cart, _) => Badge(
-        label: Text("${cart.items.length}",
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-        isLabelVisible: cart.items.isNotEmpty,
-        backgroundColor: Colors.orange,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: IconButton(
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
-          icon: const Icon(Icons.shopping_cart_outlined, size: 26),
-          color: Colors.black,
+      builder: (context, cart, _) {
+        if (cart.items.isEmpty) return const SizedBox.shrink();
+        final nb = cart.items.length;
+        return FloatingActionButton.extended(
+          heroTag: 'panier',
           onPressed: () => Navigator.push(
             context,
             MaterialPageRoute(builder: (_) => const CartScreen()),
           ),
-        ),
-      ),
+          icon: Badge(
+            label: Text("$nb", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+            backgroundColor: AppColors.ink,
+            child: const Icon(Icons.shopping_bag_outlined),
+          ),
+          label: Text("Panier · ${fcfa(cart.totalAmount)}",
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+        );
+      },
     );
   }
+
 }

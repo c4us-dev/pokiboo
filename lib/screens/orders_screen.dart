@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import 'package:pokiboo/screens/home_screen.dart';
 import 'package:pokiboo/services/network_checker.dart';
 import 'package:flutter/material.dart';
@@ -123,12 +125,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
                     pw.Text("${item['productName'] ?? 'Produit'} (x$quantity)"),
-                    pw.Text("${lineTotal.toStringAsFixed(0)} FCFA"),
+                    pw.Text(fcfa(lineTotal)),
                   ],
                 );
               }),
               pw.Divider(),
-              pw.Text("Total réglé : ${amount.toStringAsFixed(0)} FCFA", style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
+              pw.Text("Total réglé : ${fcfa(amount)}", style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
               pw.SizedBox(height: 10), // 👈 S'assurer qu'il n'y a pas de "const" non plus ici
               pw.Center(child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: orderId, width: 60, height: 60)),
               pw.Center(child: pw.Text("Merci pour votre confiance", style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
@@ -145,7 +147,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final String? profile = prefs.getString('userProfile');
 
     if (profile != 'Super admin' && profile != 'Administrateur') {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Accès refusé."), backgroundColor: Colors.red));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Accès refusé."), backgroundColor: AppColors.danger));
       return;
     }
 
@@ -180,7 +182,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text("Régler le crédit"),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text("Total dû : $maxAmount FCFA"),
+            Text("Total dû : ${fcfa(maxAmount)}"),
             const SizedBox(height: 15),
             TextField(controller: amountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Montant", border: OutlineInputBorder())),
             const SizedBox(height: 15),
@@ -238,11 +240,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         // 🛠️ Forçage explicite du bouton de retour à gauche pour éviter qu'il ne disparaisse
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          icon: const Icon(Icons.arrow_back, color: AppColors.ink),
           onPressed: () {
             if (Navigator.canPop(context)) {
               Navigator.pop(context);
@@ -255,25 +257,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
             }
           },
         ),
-        title: Row(
-          children: [
-            // Icône de facture avec badge indiquant le nombre de commandes en PENDING
-            Badge(
-              isLabelVisible: _pendingOrdersCount > 0,
-              label: Text("$_pendingOrdersCount", style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold)),
-              backgroundColor: Colors.orange,
-              child: const Icon(Icons.receipt_long_rounded, color: Colors.black, size: 24),
-            ),
-            const SizedBox(width: 12),
-            const Text("Mes Commandes", style: TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.bold)),
-          ],
-        ),
+        titleSpacing: 0,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text("Ventes"),
+          Text(
+            _pendingOrdersCount > 0 ? "$_pendingOrdersCount à crédit en attente" : (widget.structureName ?? ""),
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: _pendingOrdersCount > 0 ? AppColors.warning : AppColors.muted),
+          ),
+        ]),
         backgroundColor: Colors.white,
         elevation: 0,
         actions: [
           // Bouton d'accès direct au HomeScreen
           IconButton(
-            icon: const Icon(Icons.home_rounded, color: Colors.black54),
+            icon: const Icon(Icons.home_outlined),
             tooltip: "Accueil",
             onPressed: () {
               Navigator.pushAndRemoveUntil(
@@ -324,7 +324,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     prefixIcon: const Icon(Icons.search),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                     filled: true,
-                    fillColor: Colors.grey.shade100,
+                    fillColor: AppColors.background,
                   ),
                 ),
               ),
@@ -344,7 +344,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   }
                 },
                 icon: const Icon(Icons.calendar_month),
-                style: IconButton.styleFrom(backgroundColor: Colors.orange),
+                style: IconButton.styleFrom(backgroundColor: AppColors.primary),
               ),
               // Bouton optionnel pour effacer le filtre de date et voir toutes les dates
               if (selectedDate != null) ...[
@@ -354,7 +354,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     setState(() => selectedDate = null);
                     _applyFilters();
                   },
-                  icon: const Icon(Icons.clear, color: Colors.grey),
+                  icon: const Icon(Icons.clear, color: AppColors.muted),
                   tooltip: "Voir toutes les dates",
                 ),
               ],
@@ -367,8 +367,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             child: Padding(
               padding: const EdgeInsets.only(left: 4.0),
               child: Text(
-                "Filtré par date : $dateButtonText",
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+                selectedDate == null ? "Toutes les dates" : "Ventes du $dateButtonText",
+                style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
               ),
             ),
           ),
@@ -376,19 +376,44 @@ class _OrdersScreenState extends State<OrdersScreen> {
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: ["TOUS", "COMPLETED", "PENDING", "CANCELLED"].map((f) => GestureDetector(
-                onTap: () { setState(() => activeFilter = f); _applyFilters(); },
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 4),
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-                  decoration: BoxDecoration(color: activeFilter == f ? Colors.orange : Colors.grey.shade200, borderRadius: BorderRadius.circular(8)),
-                  child: Text(f, style: TextStyle(color: activeFilter == f ? Colors.white : Colors.grey.shade700, fontWeight: FontWeight.bold)),
+              children: ["TOUS", "COMPLETED", "PENDING", "CANCELLED"].map((f) => Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: ChoiceChip(
+                  label: Text(f == "TOUS" ? "Toutes" : _libelleStatut(f)),
+                  selected: activeFilter == f,
+                  showCheckmark: false,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(
+                      color: activeFilter == f ? Colors.white : AppColors.inkSoft, fontWeight: FontWeight.w600),
+                  side: BorderSide(color: activeFilter == f ? AppColors.primary : AppColors.border),
+                  onSelected: (_) { setState(() => activeFilter = f); _applyFilters(); },
                 ),
               )).toList(),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  static String _libelleStatut(String s) => switch (s) {
+        'COMPLETED' => 'Payée',
+        'PENDING' => 'À crédit',
+        'CANCELLED' => 'Annulée',
+        _ => s,
+      };
+
+  Widget _pastilleStatut(String s) {
+    final (Color fond, Color texte) = switch (s) {
+      'COMPLETED' => (AppColors.successSoft, AppColors.success),
+      'PENDING' => (AppColors.warningSoft, AppColors.warning),
+      'CANCELLED' => (AppColors.dangerSoft, AppColors.danger),
+      _ => (AppColors.surfaceAlt, AppColors.muted),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(20)),
+      child: Text(_libelleStatut(s), style: TextStyle(color: texte, fontSize: 11, fontWeight: FontWeight.w700)),
     );
   }
 
@@ -403,23 +428,27 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.shade100)),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppSpace.radius), border: Border.all(color: AppColors.border)),
       child: Column(
         children: [
           Row(
             children: [
-              Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.receipt_long, color: Colors.orange)),
+              Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.receipt_long, color: AppColors.primary)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(order['customerName'] ?? "Inconnu", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text(order['orderDate'] != null ? DateFormat('dd MMM yyyy HH:mm').format(DateTime.parse(order['orderDate'])) : "", style: TextStyle(color: Colors.grey.shade600))
+                    Text(order['orderDate'] != null ? DateFormat('dd MMM yyyy HH:mm').format(DateTime.parse(order['orderDate'])) : "", style: TextStyle(color: AppColors.muted))
                   ],
                 ),
               ),
-              Text("${displayAmount.toStringAsFixed(0)} FCFA", style: const TextStyle(fontWeight: FontWeight.w900))
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(fcfa(displayAmount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 4),
+                _pastilleStatut(status),
+              ])
             ],
           ),
           const Divider(height: 24),
@@ -428,9 +457,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(onPressed: () => _printReceipt(order, displayAmount, order['paymentMethod'] ?? "Espèces"), icon: const Icon(Icons.print, size: 16), label: const Text("Imp")),
-              if (status == 'PENDING') FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: Colors.blue), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
-              if (status != 'CANCELLED') FilledButton(onPressed: () => _cancelOrdersHandler(order), style: FilledButton.styleFrom(backgroundColor: Colors.red), child: const Text("Annuler")),
+              OutlinedButton.icon(onPressed: () => _printReceipt(order, displayAmount, order['paymentMethod'] ?? "Espèces"), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
+              if (status == 'PENDING') FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
+              if (status != 'CANCELLED') OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
             ],
           ),
         ],

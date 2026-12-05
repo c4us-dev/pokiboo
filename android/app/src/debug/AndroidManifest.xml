@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Version de développement uniquement : autorise un serveur local en http
+         (option dart-define API_URL). La version de production reste en https. -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

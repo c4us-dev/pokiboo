@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:async';
 import 'package:pokiboo/screens/scanner_screen.dart';
 import 'package:flutter/material.dart';
@@ -131,7 +132,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text("Code produit récupéré : $codeScanne ✅"),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.success,
             ),
           );
         }
@@ -156,7 +157,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
-              Icon(Icons.inventory_2_rounded, color: Color(0xFFFF9800), size: 28),
+              Icon(Icons.inventory_2_rounded, color: AppColors.primary, size: 28),
               SizedBox(width: 10),
               Text("Produit existant", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
             ],
@@ -180,7 +181,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
                   labelText: "Quantité à ajouter",
-                  prefixIcon: const Icon(Icons.add_box, color: Color(0xFFFF9800)),
+                  prefixIcon: const Icon(Icons.add_box, color: AppColors.primary),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
@@ -194,11 +195,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   _qrCodeController.text = qrCode;
                 });
               },
-              child: const Text("NON / ANNULER", style: TextStyle(color: Colors.grey)),
+              child: const Text("NON / ANNULER", style: TextStyle(color: AppColors.muted)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -209,7 +210,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text("Veuillez saisir une quantité valide !"),
-                      backgroundColor: Colors.orange,
+                      backgroundColor: AppColors.primary,
                     ),
                   );
                   return;
@@ -255,7 +256,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Stock mis à jour avec succès (+ $addedQte) ! ✅"),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.success,
           ),
         );
         Navigator.pop(context);
@@ -266,7 +267,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Erreur lors de la mise à jour : $errorMsg"),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -330,12 +331,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
             const Text("Source de l'image", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
             ListTile(
-              leading: const Icon(Icons.camera_alt, color: Color(0xFFFF9800)),
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
               title: const Text("Prendre une photo"),
               onTap: () => _pickImage(ImageSource.camera),
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library, color: Color(0xFFFF9800)),
+              leading: const Icon(Icons.photo_library, color: AppColors.primary),
               title: const Text("Choisir dans la galerie"),
               onTap: () => _pickImage(ImageSource.gallery),
             ),
@@ -354,7 +355,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
+              Icon(Icons.warning_amber_rounded, color: AppColors.primary, size: 28),
               SizedBox(width: 10),
               Text("Limite atteinte", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
             ],
@@ -366,7 +367,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           actions: [
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -415,7 +416,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Produit ajouté !"), backgroundColor: Colors.green),
+          const SnackBar(content: Text("Produit ajouté !"), backgroundColor: AppColors.success),
         );
         Navigator.pop(context);
       }
@@ -427,7 +428,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _showLimitReachedDialog(errorMsg);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Erreur : $errorMsg"), backgroundColor: Colors.red),
+            SnackBar(content: Text("Erreur : $errorMsg"), backgroundColor: AppColors.danger),
           );
         }
       }
@@ -450,26 +451,26 @@ class _AddProductScreenState extends State<AddProductScreen> {
       errorText: error,
       helperText: helperText,
       helperMaxLines: 2,
-      helperStyle: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
-      prefixIcon: Icon(icon, color: Colors.orange.shade700),
+      helperStyle: TextStyle(color: AppColors.muted, fontSize: 12),
+      prefixIcon: Icon(icon, color: AppColors.primaryDark),
       suffixIcon: suffix ?? (checking
           ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))
-          : (valid ? const Icon(Icons.check_circle, color: Colors.green) : null)),
+          : (valid ? const Icon(Icons.check_circle, color: AppColors.success) : null)),
       filled: true,
       fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: Colors.grey.shade300)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: Color(0xFFFF9800), width: 2)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: AppColors.border)),
+      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("Nouveau Produit", style: TextStyle(fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: Column(
@@ -477,7 +478,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           if (!_isOnline)
             Container(
               width: double.infinity,
-              color: Colors.redAccent,
+              color: AppColors.danger,
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: const Text(
                 "⚠️ Hors-ligne. Enregistrement bloqué.",
@@ -499,13 +500,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.grey.shade300),
+                        border: Border.all(color: AppColors.border),
                       ),
                       child: _imageFile == null
                           ? const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.camera_enhance, size: 40, color: Color(0xFFFF9800)),
+                          Icon(Icons.camera_enhance, size: 40, color: AppColors.primary),
                           Text("Ajouter une photo"),
                         ],
                       )
@@ -535,12 +536,12 @@ class _AddProductScreenState extends State<AddProductScreen> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            icon: const Icon(Icons.document_scanner_rounded, color: Colors.blue),
+                            icon: const Icon(Icons.document_scanner_rounded, color: AppColors.info),
                             tooltip: "Scanner un code",
                             onPressed: _scanProductCode,
                           ),
                           IconButton(
-                            icon: const Icon(Icons.autorenew_rounded, color: Colors.green),
+                            icon: const Icon(Icons.autorenew_rounded, color: AppColors.success),
                             tooltip: "Générer un code",
                             onPressed: _generateAutomaticQrCode,
                           ),
@@ -584,8 +585,8 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     child: ElevatedButton(
                       onPressed: (_loading || !_isOnline || _nameError != null) ? null : _saveProduct,
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF9800),
-                        disabledBackgroundColor: Colors.grey.shade400,
+                        backgroundColor: AppColors.primary,
+                        disabledBackgroundColor: AppColors.subtle,
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                       ),
                       child: _loading

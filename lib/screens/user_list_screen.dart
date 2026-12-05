@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../services/user_service.dart';
@@ -66,16 +67,16 @@ class _UserListScreenState extends State<UserListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("Gestion des Agents", style: TextStyle(color: Colors.black87, fontWeight: FontWeight.bold)),
         backgroundColor: Colors.white,
         elevation: 0.5,
         centerTitle: true,
-        actions: [IconButton(icon: const Icon(Icons.refresh, color: Colors.orange), onPressed: _fetchUsers)],
+        actions: [IconButton(icon: const Icon(Icons.refresh, color: AppColors.primary), onPressed: _fetchUsers)],
       ),
       body: isLoading
-          ? const Center(child: CircularProgressIndicator(color: Colors.orange))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : Column(
         children: [
           _buildModernHeader(),
@@ -84,7 +85,7 @@ class _UserListScreenState extends State<UserListScreen> {
                 ? _buildEmptyState()
                 : RefreshIndicator(
               onRefresh: _fetchUsers,
-              color: Colors.orange,
+              color: AppColors.primary,
               child: ListView.separated(
                 padding: const EdgeInsets.all(16),
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
@@ -97,7 +98,7 @@ class _UserListScreenState extends State<UserListScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RegisterScreen(isFromLogin: false))).then((_) => _fetchUsers()),
-        backgroundColor: const Color(0xFFFF9800),
+        backgroundColor: AppColors.primary,
         icon: const Icon(Icons.add, color: Colors.white),
         label: const Text("Ajouter un agent", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
       ),
@@ -108,20 +109,20 @@ class _UserListScreenState extends State<UserListScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))]),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: AppColors.ink.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))]),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          _statTile("Total", "${users.length}", Icons.people_outline, Colors.blueGrey),
-          Container(width: 1, height: 40, color: Colors.grey.shade200),
-          _statTile("Actifs", "$activeCount", Icons.check_circle_outline, Colors.green),
+          _statTile("Total", "${users.length}", Icons.people_outline, AppColors.muted),
+          Container(width: 1, height: 40, color: AppColors.border),
+          _statTile("Actifs", "$activeCount", Icons.check_circle_outline, AppColors.success),
         ],
       ),
     );
   }
 
   Widget _statTile(String label, String value, IconData icon, Color color) {
-    return Column(children: [Icon(icon, color: color, size: 24), const SizedBox(height: 8), Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey))]);
+    return Column(children: [Icon(icon, color: color, size: 24), const SizedBox(height: 8), Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)), Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted))]);
   }
 
   Widget _buildAgentCard(dynamic user) {
@@ -134,16 +135,16 @@ class _UserListScreenState extends State<UserListScreen> {
     final String lastSync = _formatSyncDate(user['lastSyncDate']);
 
     return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: Colors.grey.withOpacity(0.1))),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.muted.withOpacity(0.1))),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: CircleAvatar(backgroundColor: isActive ? Colors.orange.shade50 : Colors.grey.shade100, child: Text(displayName[0].toUpperCase(), style: TextStyle(color: isActive ? Colors.orange : Colors.grey, fontWeight: FontWeight.bold))),
+        leading: CircleAvatar(backgroundColor: isActive ? AppColors.primarySoft : AppColors.background, child: Text(displayName[0].toUpperCase(), style: TextStyle(color: isActive ? AppColors.primary : AppColors.muted, fontWeight: FontWeight.bold))),
         title: Text(displayName, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(displayProfile, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-            Text("Synchro : $lastSync", style: const TextStyle(fontSize: 10, color: Colors.blueGrey, fontStyle: FontStyle.italic)),
+            Text(displayProfile, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            Text("Synchro : $lastSync", style: const TextStyle(fontSize: 10, color: AppColors.muted, fontStyle: FontStyle.italic)),
           ],
         ),
         trailing: PopupMenuButton<String>(
@@ -162,7 +163,7 @@ class _UserListScreenState extends State<UserListScreen> {
               value: 'edit',
               child: Row(
                 children: [
-                  Icon(Icons.edit, color: Colors.blue, size: 20),
+                  Icon(Icons.edit, color: AppColors.info, size: 20),
                   SizedBox(width: 8),
                   Text("Modifier"),
                 ],
@@ -174,13 +175,13 @@ class _UserListScreenState extends State<UserListScreen> {
                 children: [
                   Icon(
                       isActive ? Icons.block : Icons.check_circle_outline,
-                      color: isActive ? Colors.red : Colors.green,
+                      color: isActive ? AppColors.danger : AppColors.success,
                       size: 20
                   ),
                   const SizedBox(width: 8),
                   Text(
                     isActive ? "Désactiver l'agent" : "Activer l'agent",
-                    style: TextStyle(color: isActive ? Colors.red : Colors.green),
+                    style: TextStyle(color: isActive ? AppColors.danger : AppColors.success),
                   ),
                 ],
               ),
@@ -191,5 +192,5 @@ class _UserListScreenState extends State<UserListScreen> {
     );
   }
 
-  Widget _buildEmptyState() => Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.person_search, size: 80, color: Colors.grey.shade300), const Text("Aucun agent trouvé", style: TextStyle(color: Colors.grey))]));
+  Widget _buildEmptyState() => Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.person_search, size: 80, color: AppColors.border), const Text("Aucun agent trouvé", style: TextStyle(color: AppColors.muted))]));
 }

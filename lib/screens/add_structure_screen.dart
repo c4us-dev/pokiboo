@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:io';
 import 'dart:async';
 import 'package:pokiboo/services/database/database_helper.dart';
@@ -232,7 +233,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Échec de la création : $e"),
-            backgroundColor: Colors.redAccent,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -243,23 +244,23 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
 
   InputDecoration _fieldStyle(String label, IconData icon) => InputDecoration(
     labelText: label,
-    prefixIcon: Icon(icon, color: const Color(0xFFFF9800)),
+    prefixIcon: Icon(icon, color: AppColors.primary),
     filled: true,
     fillColor: Colors.white,
-    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFFFF9800), width: 2)),
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
+    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: AppColors.border)),
+    focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.primary, width: 2)),
   );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F4F4),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("NOUVELLE STRUCTURE", style: TextStyle(fontWeight: FontWeight.w900)),
         centerTitle: true,
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: Stack(
@@ -269,7 +270,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
               if (!isOnline)
                 Container(
                   width: double.infinity,
-                  color: Colors.redAccent,
+                  color: AppColors.danger,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: const Text(
                     "⚠️ Pas d'internet. Enregistrement désactivé.",
@@ -292,7 +293,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
                             decoration: BoxDecoration(
                               color: Colors.white,
                               borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: Colors.grey.shade300),
+                              border: Border.all(color: AppColors.border),
                             ),
                             child: _selectedImage == null
                                 ? const Center(child: Text("AJOUTER UNE PHOTO"))
@@ -310,7 +311,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
                           decoration: _fieldStyle("NOM", Icons.storefront).copyWith(
                             suffixIcon: isCheckingName
                                 ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))
-                                : (nameError == null && nomCtrl.text.isNotEmpty ? const Icon(Icons.check_circle, color: Colors.green) : null),
+                                : (nameError == null && nomCtrl.text.isNotEmpty ? const Icon(Icons.check_circle, color: AppColors.success) : null),
                             errorText: nameError,
                           ),
                           validator: (v) => (v == null || v.isEmpty) ? "Obligatoire" : nameError,
@@ -379,8 +380,8 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
                           child: ElevatedButton(
                             onPressed: (isLoading || !isOnline || nameError != null) ? null : handleSubmit,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF9800),
-                              disabledBackgroundColor: Colors.grey.shade400,
+                              backgroundColor: AppColors.primary,
+                              disabledBackgroundColor: AppColors.subtle,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                             ),
                             child: const Text("ENREGISTRER", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 16)),
@@ -397,7 +398,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
           // 🔄 LOADER SPINNER OVERLAY
           if (isLoading)
             Container(
-              color: Colors.black.withOpacity(0.55),
+              color: AppColors.ink.withOpacity(0.55),
               width: double.infinity,
               height: double.infinity,
               child: Center(
@@ -413,7 +414,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
                           width: 45,
                           height: 45,
                           child: CircularProgressIndicator(
-                            color: Color(0xFFFF9800),
+                            color: AppColors.primary,
                             strokeWidth: 4,
                           ),
                         ),
@@ -425,7 +426,7 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
                         SizedBox(height: 6),
                         Text(
                           "Veuillez patienter un instant",
-                          style: TextStyle(color: Colors.grey, fontSize: 12),
+                          style: TextStyle(color: AppColors.muted, fontSize: 12),
                         ),
                       ],
                     ),

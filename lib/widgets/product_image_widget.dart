@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 
@@ -27,37 +28,27 @@ class ProductImageWidget extends StatelessWidget {
         ? localPath!.trim()
         : null;
 
-    bool hasValidLocalFile = false;
-    File? imageFile;
-
-    if (cleanPath != null) {
-      try {
-        final file = File(cleanPath);
-        if (file.existsSync() && file.lengthSync() > 0) {
-          hasValidLocalFile = true;
-          imageFile = file;
-        }
-      } catch (_) {
-        hasValidLocalFile = false;
-      }
-    }
-
     final bool hasNetworkUrl = networkUrl.isNotEmpty &&
         networkUrl != "null" &&
         networkUrl.startsWith("http");
 
+    // Pas d'accès disque synchrone ici (existsSync/lengthSync à chaque affichage faisaient
+    // saccader les grilles) : si le fichier manque, errorBuilder bascule sur le réseau.
+    // Le nom du fichier change quand l'image change (cache par empreinte d'URL), donc le
+    // chemin suffit comme clé.
+    final int largeurDecodage = _largeurDecodage(context);
     Widget content;
-
-    if (hasValidLocalFile && imageFile != null) {
+    if (cleanPath != null) {
       content = Image.file(
-        imageFile,
-        key: ValueKey("file_${imageFile.path}_${imageFile.lastModifiedSync().millisecondsSinceEpoch}"),
+        File(cleanPath),
+        key: ValueKey("file_$cleanPath"),
         fit: BoxFit.cover,
-        gaplessPlayback: true, // 🟢 Conserve l'image affichée lors du rebuild
-        errorBuilder: (_, __, ___) => _buildNetworkOrPlaceholder(hasNetworkUrl),
+        gaplessPlayback: true,
+        cacheWidth: largeurDecodage,
+        errorBuilder: (_, __, ___) => _buildNetworkOrPlaceholder(hasNetworkUrl, largeurDecodage),
       );
     } else if (hasNetworkUrl) {
-      content = _buildCachedNetworkImage();
+      content = _buildCachedNetworkImage(largeurDecodage);
     } else {
       content = _buildErrorPlaceholder();
     }
@@ -78,27 +69,35 @@ class ProductImageWidget extends StatelessWidget {
     return container;
   }
 
-  Widget _buildNetworkOrPlaceholder(bool hasNetworkUrl) {
+  /// Décoder l'image à la taille affichée (et non en 4000 px) : moins de mémoire, défilement fluide.
+  int _largeurDecodage(BuildContext context) {
+    final mq = MediaQuery.of(context);
+    final logique = (width != null && width!.isFinite) ? width! : mq.size.width;
+    return (logique * mq.devicePixelRatio).clamp(64, 1080).round();
+  }
+
+  Widget _buildNetworkOrPlaceholder(bool hasNetworkUrl, int largeur) {
     if (hasNetworkUrl) {
-      return _buildCachedNetworkImage();
+      return _buildCachedNetworkImage(largeur);
     }
     return _buildErrorPlaceholder();
   }
 
-  Widget _buildCachedNetworkImage() {
+  Widget _buildCachedNetworkImage(int largeur) {
     return CachedNetworkImage(
       key: ValueKey("net_$networkUrl"),
       imageUrl: networkUrl,
+      memCacheWidth: largeur,
       fit: BoxFit.cover,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
       placeholder: (context, url) => Container(
-        color: Colors.grey[100],
+        color: AppColors.background,
         child: const Center(
           child: SizedBox(
             width: 20,
             height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.orange),
+            child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
           ),
         ),
       ),
@@ -108,9 +107,9 @@ class ProductImageWidget extends StatelessWidget {
 
   Widget _buildErrorPlaceholder() {
     return Container(
-      color: Colors.grey[100],
+      color: AppColors.background,
       child: const Center(
-        child: Icon(Icons.image_not_supported_rounded, color: Colors.grey, size: 24),
+        child: Icon(Icons.inventory_2_outlined, color: AppColors.subtle, size: 30),
       ),
     );
   }
