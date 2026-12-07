@@ -86,7 +86,7 @@ SUIVEZ VOTRE ACTIVITÉ
 • Historique des ventes par date
 
 Pokiboo est une solution C4US (Challenge For Us).
-Assistance par WhatsApp : +226 61 61 61 34
+Assistance : support@c4uslabs.io · WhatsApp +226 61 61 61 34
 ```
 
 **Éléments graphiques** (dossier `mft/store/`) :
@@ -95,7 +95,7 @@ Assistance par WhatsApp : +226 61 61 61 34
 - captures d'écran du téléphone : **au moins 2, idéalement 4 à 8**. Prends-les sur ton téléphone avec des données propres : accueil, caisse, panier, ventes, formulaire produit avec la marge.
 
 **Coordonnées** :
-- e-mail de contact : obligatoire et public, de préférence une adresse C4US et pas une adresse personnelle ;
+- e-mail de contact : `support@c4uslabs.io` (public) ;
 - téléphone (facultatif) : +226 61 61 61 34.
 
 ### 4.2 Contenu de l'application (Règles → Contenu de l'application)
