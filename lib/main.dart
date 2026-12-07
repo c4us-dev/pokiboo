@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/home_screen.dart';
 import 'package:pokiboo/screens/structures_screen.dart';
 import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/services/update_service.dart';
 import 'package:pokiboo/screens/welcome_screen.dart'; // ✅ Import du nouvel écran de bienvenue
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -47,8 +48,11 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'PB-M - Gestion d\'Activité',
+      title: 'Pokiboo',
       theme: AppTheme.light,
+      scaffoldMessengerKey: messagerGlobal,
+      // Contrôle de version : bloque si trop ancienne, propose la mise à jour sinon
+      builder: (context, child) => PorteMiseAJour(child: child ?? const SizedBox.shrink()),
 
       // 👇 Modification de la route initiale pour démarrer sur le Bienvenue
       initialRoute: connecte ? '/home' : '/welcome',
