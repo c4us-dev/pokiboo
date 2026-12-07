@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/structure_service.dart';
@@ -10,8 +11,30 @@ import '../models/subscription_plan.dart';
 import 'structure_categories_screen.dart';
 import 'subscription_screen.dart';
 
-/// Change seulement quand une photo est modifiée : sinon les images restent en cache.
-int _cacheTag = DateTime.now().millisecondsSinceEpoch;
+/// Photo d'un business : cache disque (pas de re-téléchargement à chaque ouverture)
+/// et décodage à la taille affichée.
+Widget _photoBusiness(BuildContext context, String chemin, {double iconeTaille = 40}) {
+  final largeur = (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio).round().clamp(200, 1080);
+  final erreur = Center(child: Icon(Icons.image_not_supported_outlined, size: iconeTaille, color: AppColors.subtle));
+  if (chemin.startsWith('http')) {
+    return CachedNetworkImage(
+      imageUrl: chemin,
+      fit: BoxFit.cover,
+      memCacheWidth: largeur,
+      fadeInDuration: const Duration(milliseconds: 150),
+      placeholder: (_, __) => Container(color: AppColors.surfaceAlt),
+      errorWidget: (_, __, ___) => erreur,
+    );
+  }
+  return Image.file(
+    File(chemin),
+    key: ValueKey(chemin),
+    fit: BoxFit.cover,
+    cacheWidth: largeur,
+    gaplessPlayback: true,
+    errorBuilder: (_, __, ___) => erreur,
+  );
+}
 
 class MonEspaceScreen extends StatefulWidget {
   const MonEspaceScreen({super.key});
@@ -32,8 +55,16 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   @override
   void initState() {
     super.initState();
+    // Affichage immédiat de la dernière liste connue, rafraîchie ensuite en arrière-plan
+    if (_derniereListe.isNotEmpty) {
+      userStructures = List.of(_derniereListe);
+      isBackendAccessible = true;
+    }
     _checkNetworkAndLoad();
   }
+
+  /// Dernière liste reçue du serveur (gardée pendant la session de l'app).
+  static List<dynamic> _derniereListe = [];
 
   /// Déclenche la synchronisation globale complète (Queue + Profil + Tables connexes)
   Future<void> _triggerFullSync() async {
@@ -54,9 +85,11 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
 
   Future<void> _checkNetworkAndLoad() async {
     if (!mounted) return;
+    final dejaAffiche = userStructures.isNotEmpty;
     setState(() {
-      isLoading = true;
-      isCheckingNetwork = true;
+      // Pas d'écran de chargement si une liste est déjà affichée
+      isLoading = !dejaAffiche;
+      isCheckingNetwork = !dejaAffiche;
     });
 
     try {
@@ -92,6 +125,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
           setState(() {
             userStructures = result;
           });
+          _derniereListe = List.of(result);
         }
       }
     } catch (e) {
@@ -150,6 +184,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     return item.toString().trim();
   }
 
+  String? _ancienneUrl;
+
   Future<bool> _submitStructureUpdate({
     required String id,
     required Map<String, dynamic> updatedStructure,
@@ -161,7 +197,11 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
         updatedStructure,
         imageFile: imageFile,
       );
-      if (success && imageFile != null) _cacheTag = DateTime.now().millisecondsSinceEpoch;
+      // Nouvelle photo : retirer l'ancienne du cache pour ne pas la réafficher
+      final ancienne = _ancienneUrl;
+      if (success && imageFile != null && ancienne != null && ancienne.startsWith('http')) {
+        await CachedNetworkImage.evictFromCache(ancienne);
+      }
       return success;
     } catch (_) {
       return false;
@@ -287,25 +327,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 fit: BoxFit.cover,
                               )
                             : (currentPhotoPath != null && currentPhotoPath!.isNotEmpty)
-                                ? (currentPhotoPath!.startsWith('http')
-                                    ? Image.network(
-                                        "$currentPhotoPath?t=$_cacheTag",
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, __, ___) =>
-                                            const Icon(Icons.broken_image, size: 40, color: AppColors.muted),
-                                      )
-                                    : (File(currentPhotoPath!).existsSync()
-                                        ? Image.file(
-                                            File(currentPhotoPath!),
-                                            key: ValueKey(currentPhotoPath! +
-                                                (File(currentPhotoPath!).existsSync()
-                                                    ? File(currentPhotoPath!).lastModifiedSync().toString()
-                                                    : '')),
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, __, ___) =>
-                                                const Icon(Icons.image_not_supported, color: AppColors.muted),
-                                          )
-                                        : const Icon(Icons.image_not_supported, size: 40, color: AppColors.muted)))
+                                ? _photoBusiness(context, currentPhotoPath!)
                                 : Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: const [
@@ -634,6 +656,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                               updatedStructure['rueStructure'] = rueController.text.trim();
                               updatedStructure['geoLocStructure'] = gpsController.text.trim();
 
+                              _ancienneUrl = s['structPhotoUrl']?.toString();
                               if (selectedNewImage != null) {
                                 updatedStructure['structPhotoUrl'] = selectedNewImage!.path;
                               }
@@ -923,23 +946,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                     width: double.infinity,
                     color: AppColors.border,
                     child: (photoPath != null && photoPath.isNotEmpty)
-                        ? (photoPath.startsWith('http')
-                            ? Image.network(
-                                "$photoPath?t=$_cacheTag",
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) =>
-                                    const Icon(Icons.broken_image, size: 50, color: AppColors.muted),
-                              )
-                            : (File(photoPath).existsSync()
-                                ? Image.file(
-                                    File(photoPath),
-                                    key: ValueKey(photoPath + File(photoPath).lastModifiedSync().toString()),
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, __, ___) =>
-                                        const Icon(Icons.image_not_supported, size: 50, color: AppColors.muted),
-                                  )
-                                : const Center(
-                                    child: Icon(Icons.image_not_supported, size: 50, color: AppColors.muted))))
+                        ? _photoBusiness(context, photoPath, iconeTaille: 50)
                         : const Center(
                             child: Icon(Icons.storefront_rounded, size: 50, color: AppColors.primary),
                           ),
