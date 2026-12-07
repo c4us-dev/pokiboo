@@ -1,6 +1,7 @@
 import 'package:pokiboo/services/database/database_helper.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:pokiboo/widgets/signature_c4us.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -513,6 +514,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted, letterSpacing: 0.4)),
               const SizedBox(height: 12),
               _buildMenuGrid(),
+              const SizedBox(height: 32),
+              const SignatureC4us(hauteurLogo: 18),
+              const SizedBox(height: 16),
             ],
           ),
         ),

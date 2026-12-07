@@ -7,14 +7,15 @@ class AppColors {
   AppColors._();
 
   // Marque : orange PB-M, plus profond et plus lisible que l'orange Material par défaut
-  static const Color primary = Color(0xFFF26B1D);
-  static const Color primaryDark = Color(0xFFC2510F);
+  // Orange légèrement assombri (contraste du texte blanc 3,0 -> 3,75) : boutons et prix plus lisibles au soleil
+  static const Color primary = Color(0xFFE0590B);
+  static const Color primaryDark = Color(0xFFB8470A);
   static const Color primarySoft = Color(0xFFFFF1E8);
 
   // Texte et surfaces
   static const Color ink = Color(0xFF0F172A); // titres, texte principal
   static const Color inkSoft = Color(0xFF334155); // texte secondaire foncé
-  static const Color muted = Color(0xFF64748B); // légendes, sous-titres
+  static const Color muted = Color(0xFF5B6779); // légendes, sous-titres (contraste ≥ 4,5)
   static const Color subtle = Color(0xFF94A3B8); // texte désactivé, indications
   static const Color border = Color(0xFFE2E8F0);
   static const Color divider = Color(0xFFEEF2F6);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/widgets/signature_c4us.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/screens/login_screen.dart';
 import 'package:pokiboo/screens/register_screen.dart';
@@ -102,16 +103,12 @@ class WelcomeScreen extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(0.1),
+                          color: AppColors.primarySoft,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
-                          Icons.insights_rounded,
-                          size: 40,
-                          color: AppColors.primary,
-                        ),
+                        child: Image.asset('assets/icon/icon.png', width: 44, height: 44),
                       ),
                       const SizedBox(height: 10),
                       const Text(
@@ -262,6 +259,8 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 22),
+                  const SignatureC4us(),
                 ],
               ),
             ),

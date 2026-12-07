@@ -3,6 +3,7 @@ import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/services/database/database_helper.dart';
 import 'package:pokiboo/utils/app_exception.dart';
 import 'package:flutter/material.dart';
+import 'package:pokiboo/widgets/signature_c4us.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pokiboo/services/user_service.dart';
@@ -471,16 +472,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(0.1),
+                          padding: const EdgeInsets.all(14),
+                          decoration: const BoxDecoration(
+                            color: AppColors.primarySoft,
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
-                            Icons.business_center_rounded,
-                            size: 40,
-                            color: AppColors.primary,
-                          ),
+                          child: Image.asset('assets/icon/icon.png', width: 44, height: 44),
                         ),
                         const SizedBox(height: 10),
                         const Text(
@@ -589,6 +586,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 20),
+                    const SignatureC4us(),
                   ],
                 ),
               ),
@@ -634,6 +633,11 @@ class _LoginScreenState extends State<LoginScreen> {
           )
               : null,
           border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          focusedErrorBorder: InputBorder.none,
+          filled: false, // le conteneur gris dessine déjà le fond et la bordure
           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         ),
         validator: (value) => (value == null || value.isEmpty)
