@@ -101,8 +101,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
         // 2. Vérification première connexion & réseau
         if (await NetworkChecker.isBackendAccessible()) {
+          // Marqueur propre à chaque utilisateur : un autre compte connecté
+          // sur le même téléphone doit aussi avoir sa synchronisation initiale.
+          final String cleInitialisation = 'first_login_completed_$savedUserId';
           final bool isFirstLoginDone = await _dbHelper.getSettingBool(
-              'first_login_completed', defaultValue: false);
+              cleInitialisation, defaultValue: false);
 
           if (!isFirstLoginDone) {
             debugPrint("🚀 Première connexion détectée, ouverture du popup de synchro...");
@@ -118,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
               try {
                 await _syncService.fullSynchronization(savedUserId);
-                await _dbHelper.setSettingBool('first_login_completed', true);
+                await _dbHelper.setSettingBool(cleInitialisation, true);
                 await _loadUserProfile();
                 await _loadLastSyncDate();
                 await _refreshPendingCount();
