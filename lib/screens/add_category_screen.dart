@@ -1,7 +1,8 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:pokiboo/widgets/form_kit.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:pokiboo/services/cat_service.dart';
 import 'package:pokiboo/screens/mon_espace_screen.dart';
@@ -86,7 +87,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
       if (mounted) {
         setState(() {
           if (exists) {
-            _nameError = "Cette catégorie existe déjà dans votre boutique ❌";
+            _nameError = "Cette catégorie existe déjà dans votre business";
             _isNameValid = false;
           } else {
             _nameError = null;
@@ -102,8 +103,8 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   }
 
   Future<void> _pickImage() async {
-    final img = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 80);
-    if (img != null) setState(() => _imageFile = File(img.path));
+    final f = await choisirPhoto(context);
+    if (f != null && mounted) setState(() => _imageFile = f);
   }
 
   // 🔹 Navigation vers MonEspaceScreen
@@ -120,56 +121,29 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   void _showLimitReachedDialog() {
     showDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (BuildContext ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
-              SizedBox(width: 10),
-              Text(
-                "Limite atteinte",
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-            ],
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.workspace_premium_outlined, color: AppColors.primary, size: 32),
+        title: const Text("Limite de votre plan atteinte"),
+        content: Text(
+          "${"Le nombre maximum de catégories de votre plan est atteint."}\n\nPassez à un plan supérieur depuis Mon espace, ou contactez l'équipe Pokiboo.",
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.inkSoft),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text("Plus tard")),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _navigateToMonEspace();
+            },
+            child: const Text("Voir mon plan"),
           ),
-          content: const Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Le nombre maximum de catégories est atteint.",
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-              ),
-              SizedBox(height: 10),
-              Text(
-                "Merci de modifier votre plan dans votre espace ou de contacter l'équipe technique.",
-                style: TextStyle(fontSize: 14, color: Colors.black87),
-              ),
-            ],
-          ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                _navigateToMonEspace();
-              },
-              child: const Text(
-                "FERMER",
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
+
 
   Future<void> _saveCategory() async {
     if (!_isOnline || _nameError != null) return;
@@ -191,7 +165,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Catégorie ajoutée !"), backgroundColor: Colors.green),
+          const SnackBar(content: Text("Catégorie ajoutée !"), backgroundColor: AppColors.success),
         );
         Navigator.pop(context);
       }
@@ -203,7 +177,7 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
           _showLimitReachedDialog();
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Erreur: $errorMsg"), backgroundColor: Colors.red),
+            SnackBar(content: Text("Erreur: $errorMsg"), backgroundColor: AppColors.danger),
           );
         }
       }
@@ -212,166 +186,60 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
     }
   }
 
-  InputDecoration _inputStyle(String label, IconData icon, {bool isChecking = false, bool isValid = false, String? error}) {
-    return InputDecoration(
-      labelText: label,
-      errorText: error,
-      prefixIcon: Icon(icon, color: Colors.orange.shade700),
-      suffixIcon: isChecking
-          ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))
-          : (isValid ? const Icon(Icons.check_circle, color: Colors.green) : null),
-      filled: true,
-      fillColor: const Color(0xFFFAFAFA),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade300),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: Colors.grey.shade200),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFFF9800), width: 1.5),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    final peutEnregistrer = _isOnline && _nameError == null;
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
-      appBar: AppBar(
-        title: const Text("Ajouter une catégorie", style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
+      appBar: AppBar(title: const Text("Nouvelle catégorie")),
+      bottomNavigationBar: SaveBar(
+        libelle: _isOnline ? "Enregistrer la catégorie" : "Connexion requise",
+        chargement: _isLoading,
+        onPressed: peutEnregistrer ? _saveCategory : null,
       ),
-      body: Column(
-        children: [
-          if (!_isOnline)
-            Container(
-              width: double.infinity,
-              color: Colors.redAccent,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: const Text(
-                "⚠️ Mode hors-ligne. Enregistrement impossible.",
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 12),
-              ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          children: [
+            if (!_isOnline)
+              const OfflineBanner(message: "Vous êtes hors ligne : la catégorie pourra être enregistrée une fois connecté."),
+            FormSection(
+              titre: "Image",
+              sousTitre: "Elle s'affiche dans la caisse pour retrouver vite vos produits.",
+              icone: Icons.image_outlined,
+              children: [PhotoPicker(fichier: _imageFile, onTap: _isLoading ? null : _pickImage, hauteur: 150)],
             ),
-
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Form(
-                key: _formKey,
-                child: Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.grey.shade200),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.03),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        "Informations de la catégorie",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.black87,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Sélection photo
-                      GestureDetector(
-                        onTap: _pickImage,
-                        child: Container(
-                          height: 140,
-                          width: double.infinity,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFAFAFA),
-                            borderRadius: BorderRadius.circular(15),
-                            border: Border.all(color: Colors.grey.shade300, style: BorderStyle.solid),
-                          ),
-                          child: _imageFile == null
-                              ? Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.add_a_photo_outlined, color: Colors.orange.shade700, size: 36),
-                              const SizedBox(height: 8),
-                              Text(
-                                "Ajouter une image",
-                                style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                              ),
-                            ],
-                          )
-                              : ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: Image.file(_imageFile!, fit: BoxFit.cover),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      TextFormField(
-                        controller: _nameController,
-                        focusNode: _nameFocusNode,
-                        decoration: _inputStyle("Nom", Icons.category, isChecking: _isCheckingName, isValid: _isNameValid, error: _nameError),
-                        validator: (v) => (v == null || v.isEmpty) ? "Requis" : _nameError,
-                        onChanged: (val) {
-                          if (_nameError != null) setState(() => _nameError = null);
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      TextFormField(
-                        controller: _descriptionController,
-                        maxLines: 3,
-                        decoration: _inputStyle("Description", Icons.notes),
-                      ),
-                      const SizedBox(height: 25),
-
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton.icon(
-                          onPressed: (_isLoading || !_isOnline || _nameError != null) ? null : _saveCategory,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFF9800),
-                            disabledBackgroundColor: Colors.grey.shade300,
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          icon: _isLoading ? const SizedBox.shrink() : const Icon(Icons.check_circle_rounded),
-                          label: _isLoading
-                              ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                          )
-                              : const Text("ENREGISTRER", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        ),
-                      ),
-                    ],
-                  ),
+            FormSection(
+              titre: "Informations",
+              icone: Icons.category_outlined,
+              children: [
+                TextFormField(
+                  controller: _nameController,
+                  focusNode: _nameFocusNode,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.next,
+                  decoration: champ("Nom de la catégorie", Icons.label_outline,
+                      indice: "Ex. Boissons, Téléphones…",
+                      erreur: _nameError,
+                      suffixe: etatVerification(enCours: _isCheckingName, valide: _isNameValid)),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? "Donnez un nom à la catégorie" : _nameError,
+                  onChanged: (_) {
+                    if (_nameError != null || _isNameValid) {
+                      setState(() { _nameError = null; _isNameValid = false; });
+                    }
+                  },
                 ),
-              ),
+                TextFormField(
+                  controller: _descriptionController,
+                  maxLines: 3,
+                  minLines: 2,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: champ("Description", Icons.notes_rounded, aide: "Facultatif"),
+                ),
+              ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

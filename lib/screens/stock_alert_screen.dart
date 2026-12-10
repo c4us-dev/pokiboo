@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/product_service.dart';
 import 'scanner_screen.dart'; // 🔹 Importation de votre écran de scan
@@ -100,7 +101,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text("Aucun produit trouvé avec le code : $cleanCode"),
-              backgroundColor: Colors.orange,
+              backgroundColor: AppColors.primary,
             ),
           );
         }
@@ -135,7 +136,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
             const SizedBox(height: 5),
             Text(
               "${product['productName'] ?? 'Produit'} (Stock actuel : ${product['productQte'] ?? 0})",
-              style: TextStyle(color: Colors.grey.shade700, fontSize: 14),
+              style: TextStyle(color: AppColors.muted, fontSize: 14),
             ),
             const SizedBox(height: 20),
             TextField(
@@ -144,7 +145,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
               autofocus: true,
               decoration: InputDecoration(
                 labelText: "Quantité à ajouter",
-                prefixIcon: const Icon(Icons.add_box, color: Color(0xFFFF9800)),
+                prefixIcon: const Icon(Icons.add_box, color: AppColors.primary),
                 filled: true,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
               ),
@@ -155,7 +156,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
               height: 50,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF9800),
+                  backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: () async {
@@ -170,7 +171,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text("Stock réapprovisionné avec succès ! ✅"),
-                            backgroundColor: Colors.green,
+                            backgroundColor: AppColors.success,
                           ),
                         );
                       }
@@ -192,16 +193,16 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: const Color(0xFFF9F7F2),
+        backgroundColor: AppColors.background,
         appBar: AppBar(
           title: const Text("Gestion des Stocks", style: TextStyle(fontWeight: FontWeight.bold)),
           backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           bottom: const TabBar(
-            indicatorColor: Color(0xFFFF9800),
-            labelColor: Color(0xFFFF9800),
-            unselectedLabelColor: Colors.grey,
+            indicatorColor: AppColors.primary,
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.muted,
             tabs: [Tab(text: "Alertes"), Tab(text: "Tous les produits")],
           ),
           actions: [
@@ -217,19 +218,19 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
                 controller: _searchController,
                 decoration: InputDecoration(
                   hintText: "Rechercher par nom ou code QR...",
-                  prefixIcon: const Icon(Icons.search, color: Color(0xFFFF9800)),
+                  prefixIcon: const Icon(Icons.search, color: AppColors.primary),
                   suffixIcon: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (_searchController.text.isNotEmpty)
                         IconButton(
-                          icon: const Icon(Icons.clear, color: Colors.grey),
+                          icon: const Icon(Icons.clear, color: AppColors.muted),
                           onPressed: () {
                             _searchController.clear();
                           },
                         ),
                       IconButton(
-                        icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.blue),
+                        icon: const Icon(Icons.qr_code_scanner_rounded, color: AppColors.info),
                         tooltip: "Scanner pour rechercher",
                         onPressed: _scanQrCode,
                       ),
@@ -240,14 +241,14 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(15),
-                    borderSide: BorderSide(color: Colors.grey.shade200),
+                    borderSide: BorderSide(color: AppColors.border),
                   ),
                 ),
               ),
             ),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: Color(0xFFFF9800)))
+                  ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
                   : TabBarView(
                 children: [
                   _buildList(_filteredAlerts, isAlert: true),
@@ -266,7 +267,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
       return Center(
         child: Text(
           isAlert ? "Tout est en règle" : "Aucun produit trouvé",
-          style: TextStyle(color: Colors.grey.shade600),
+          style: TextStyle(color: AppColors.muted),
         ),
       );
     }
@@ -282,9 +283,9 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: Colors.grey.withOpacity(0.1)),
+            border: Border.all(color: AppColors.muted.withOpacity(0.1)),
             boxShadow: [
-              BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+              BoxShadow(color: AppColors.ink.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
             ],
           ),
           child: ListTile(
@@ -292,12 +293,12 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: (isAlert ? Colors.red : Colors.blue).withOpacity(0.1),
+                color: (isAlert ? AppColors.danger : AppColors.info).withOpacity(0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 isAlert ? Icons.warning_amber_rounded : Icons.inventory_2_rounded,
-                color: isAlert ? Colors.red : Colors.blue,
+                color: isAlert ? AppColors.danger : AppColors.info,
               ),
             ),
             title: Text(item['productName'] ?? "Produit", style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -308,11 +309,11 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
                 if (qrCode.isNotEmpty)
                   Text(
                     "QR : $qrCode",
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 11, color: AppColors.muted),
                   ),
               ],
             ),
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
           ),
         );
       },

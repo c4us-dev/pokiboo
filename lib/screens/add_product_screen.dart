@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:async';
 import 'package:pokiboo/screens/scanner_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:pokiboo/utils/format.dart';
+import 'package:pokiboo/widgets/form_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../services/product_service.dart';
@@ -49,7 +52,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _checkInitialConnectivity();
 
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
-      setState(() => _isOnline = !results.contains(ConnectivityResult.none));
+      if (mounted) setState(() => _isOnline = !results.contains(ConnectivityResult.none));
     });
 
     _nameFocusNode.addListener(() {
@@ -75,7 +78,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   Future<void> _checkInitialConnectivity() async {
     final result = await Connectivity().checkConnectivity();
-    setState(() => _isOnline = !result.contains(ConnectivityResult.none));
+    if (mounted) setState(() => _isOnline = !result.contains(ConnectivityResult.none));
   }
 
   void _navigateToMonEspace() {
@@ -131,7 +134,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text("Code produit récupéré : $codeScanne ✅"),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.success,
             ),
           );
         }
@@ -156,7 +159,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           title: const Row(
             children: [
-              Icon(Icons.inventory_2_rounded, color: Color(0xFFFF9800), size: 28),
+              Icon(Icons.inventory_2_rounded, color: AppColors.primary, size: 28),
               SizedBox(width: 10),
               Text("Produit existant", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
             ],
@@ -180,7 +183,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
                   labelText: "Quantité à ajouter",
-                  prefixIcon: const Icon(Icons.add_box, color: Color(0xFFFF9800)),
+                  prefixIcon: const Icon(Icons.add_box, color: AppColors.primary),
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 ),
               ),
@@ -194,11 +197,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   _qrCodeController.text = qrCode;
                 });
               },
-              child: const Text("NON / ANNULER", style: TextStyle(color: Colors.grey)),
+              child: const Text("Non, nouveau produit"),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -209,7 +212,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
                       content: Text("Veuillez saisir une quantité valide !"),
-                      backgroundColor: Colors.orange,
+                      backgroundColor: AppColors.primary,
                     ),
                   );
                   return;
@@ -230,7 +233,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   addedQte: addedQte,
                 );
               },
-              child: const Text("OUI, METTRE À JOUR", style: TextStyle(fontWeight: FontWeight.bold)),
+              child: const Text("Ajouter au stock"),
             ),
           ],
         );
@@ -255,7 +258,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Stock mis à jour avec succès (+ $addedQte) ! ✅"),
-            backgroundColor: Colors.green,
+            backgroundColor: AppColors.success,
           ),
         );
         Navigator.pop(context);
@@ -266,7 +269,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text("Erreur lors de la mise à jour : $errorMsg"),
-            backgroundColor: Colors.red,
+            backgroundColor: AppColors.danger,
           ),
         );
       }
@@ -294,9 +297,10 @@ class _AddProductScreenState extends State<AddProductScreen> {
         codeStructure: codeStructure,
       );
 
+      if (!mounted) return;
       setState(() {
         if (exists) {
-          _nameError = "Ce produit existe déjà ici ❌";
+          _nameError = "Un produit porte déjà ce nom dans cette catégorie";
           _isNameValid = false;
         } else {
           _nameError = null;
@@ -306,84 +310,41 @@ class _AddProductScreenState extends State<AddProductScreen> {
     } catch (e) {
       debugPrint("Erreur validation nom: $e");
     } finally {
-      setState(() => _isCheckingName = false);
+      if (mounted) setState(() => _isCheckingName = false);
     }
   }
 
-  Future<void> _pickImage(ImageSource source) async {
-    final img = await ImagePicker().pickImage(source: source, imageQuality: 80);
-    if (img != null) {
-      setState(() => _imageFile = File(img.path));
-      if (mounted) Navigator.pop(context);
-    }
-  }
-
-  void _showImageSourceOptions() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text("Source de l'image", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 20),
-            ListTile(
-              leading: const Icon(Icons.camera_alt, color: Color(0xFFFF9800)),
-              title: const Text("Prendre une photo"),
-              onTap: () => _pickImage(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library, color: Color(0xFFFF9800)),
-              title: const Text("Choisir dans la galerie"),
-              onTap: () => _pickImage(ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _pickImage() async {
+    final f = await choisirPhoto(context);
+    if (f != null && mounted) setState(() => _imageFile = f);
   }
 
   void _showLimitReachedDialog(String errorMessage) {
     showDialog(
       context: context,
-      barrierDismissible: false,
-      builder: (BuildContext ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 28),
-              SizedBox(width: 10),
-              Text("Limite atteinte", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-            ],
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.workspace_premium_outlined, color: AppColors.primary, size: 32),
+        title: const Text("Limite de votre plan atteinte"),
+        content: Text(
+          "${errorMessage}\n\nPassez à un plan supérieur depuis Mon espace, ou contactez l'équipe Pokiboo.",
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: AppColors.inkSoft),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text("Plus tard")),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _navigateToMonEspace();
+            },
+            child: const Text("Voir mon plan"),
           ),
-          content: Text(
-            "$errorMessage\n\nMerci de modifier votre plan dans votre espace ou de contacter l'équipe technique.",
-            style: const TextStyle(fontSize: 14),
-          ),
-          actions: [
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                _navigateToMonEspace();
-              },
-              child: const Text(
-                "FERMER",
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
+        ],
+      ),
     );
   }
+
 
   Future<void> _saveProduct() async {
     if (!_isOnline || _nameError != null) return;
@@ -397,11 +358,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
       "productName": _nameController.text.trim(),
       "productDescription": _descriptionController.text.trim(),
       "productQrCode": _qrCodeController.text.trim(),
-      "productPrice": double.tryParse(_priceController.text.trim()) ?? 0.0,
-      "prixAchat": double.tryParse(_purchasePriceController.text.trim()) ?? 0.0,
+      "productPrice": _nombre(_priceController) ?? 0.0,
+      "prixAchat": _nombre(_purchasePriceController) ?? 0.0,
       "categoryId": widget.categoryId,
-      "productQte": double.tryParse(_productQteController.text.trim()) ?? 0.0,
-      "stockAlert": double.tryParse(_stockAlertController.text.trim()) ?? 0.0,
+      "productQte": _nombre(_productQteController) ?? 0.0,
+      "stockAlert": _nombre(_stockAlertController) ?? 0.0,
       "codeStructure": codeStructure,
     };
 
@@ -415,7 +376,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Produit ajouté !"), backgroundColor: Colors.green),
+          const SnackBar(content: Text("Produit ajouté !"), backgroundColor: AppColors.success),
         );
         Navigator.pop(context);
       }
@@ -427,7 +388,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
           _showLimitReachedDialog(errorMsg);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text("Erreur : $errorMsg"), backgroundColor: Colors.red),
+            SnackBar(content: Text("Erreur : $errorMsg"), backgroundColor: AppColors.danger),
           );
         }
       }
@@ -436,171 +397,189 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
   }
 
-  InputDecoration _fieldStyle(
-      String label,
-      IconData icon, {
-        bool checking = false,
-        String? error,
-        bool valid = false,
-        Widget? suffix,
-        String? helperText,
-      }) {
-    return InputDecoration(
-      labelText: label,
-      errorText: error,
-      helperText: helperText,
-      helperMaxLines: 2,
-      helperStyle: TextStyle(color: Colors.blueGrey.shade600, fontSize: 12),
-      prefixIcon: Icon(icon, color: Colors.orange.shade700),
-      suffixIcon: suffix ?? (checking
-          ? const Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator(strokeWidth: 2))
-          : (valid ? const Icon(Icons.check_circle, color: Colors.green) : null)),
-      filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide(color: Colors.grey.shade300)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: Color(0xFFFF9800), width: 2)),
+  static double? _nombre(TextEditingController c) =>
+      double.tryParse(c.text.replaceAll(RegExp(r'\s'), '').replaceAll(',', '.'));
+
+  static final _chiffres = [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))];
+
+  /// Marge calculée en direct à partir des deux prix.
+  Widget _apercuMarge() {
+    return ListenableBuilder(
+      listenable: Listenable.merge([_priceController, _purchasePriceController]),
+      builder: (context, _) {
+        final vente = _nombre(_priceController);
+        final achat = _nombre(_purchasePriceController);
+        if (vente == null || achat == null || achat <= 0) {
+          return const Text("Renseignez les deux prix pour voir votre marge.",
+              style: TextStyle(fontSize: 12.5, color: AppColors.muted));
+        }
+        final marge = vente - achat;
+        final perte = marge < 0;
+        final pct = (marge / achat * 100).round();
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: perte ? AppColors.dangerSoft : AppColors.successSoft,
+            borderRadius: BorderRadius.circular(AppSpace.radiusSm),
+          ),
+          child: Row(children: [
+            Icon(perte ? Icons.trending_down_rounded : Icons.trending_up_rounded,
+                color: perte ? AppColors.danger : AppColors.success, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                perte
+                    ? "Vente à perte : ${fcfa(-marge)} par unité"
+                    : "Marge : ${fcfa(marge)} par unité (+$pct %)",
+                style: TextStyle(
+                    color: perte ? AppColors.danger : AppColors.success, fontWeight: FontWeight.w600, fontSize: 13),
+              ),
+            ),
+          ]),
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final peutEnregistrer = _isOnline && _nameError == null;
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
-      appBar: AppBar(
-        title: const Text("Nouveau Produit", style: TextStyle(fontWeight: FontWeight.bold)),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
+      appBar: AppBar(title: const Text("Nouveau produit")),
+      bottomNavigationBar: SaveBar(
+        libelle: _isOnline ? "Enregistrer le produit" : "Connexion requise",
+        chargement: _loading,
+        onPressed: peutEnregistrer ? _saveProduct : null,
       ),
-      body: Column(
-        children: [
-          if (!_isOnline)
-            Container(
-              width: double.infinity,
-              color: Colors.redAccent,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: const Text(
-                "⚠️ Hors-ligne. Enregistrement bloqué.",
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.all(AppSpace.lg),
+          children: [
+            if (!_isOnline)
+              const OfflineBanner(message: "Vous êtes hors ligne : le produit pourra être enregistré une fois connecté."),
+            FormSection(
+              titre: "Photo",
+              icone: Icons.image_outlined,
+              children: [PhotoPicker(fichier: _imageFile, onTap: _loading ? null : _pickImage)],
             ),
-
-          Expanded(
-            child: Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.all(20),
-                children: [
-                  GestureDetector(
-                    onTap: _showImageSourceOptions,
-                    child: Container(
-                      height: 160,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: _imageFile == null
-                          ? const Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.camera_enhance, size: 40, color: Color(0xFFFF9800)),
-                          Text("Ajouter une photo"),
-                        ],
-                      )
-                          : ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: Image.file(_imageFile!, fit: BoxFit.cover),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 25),
-
-                  TextFormField(
-                    controller: _nameController,
-                    focusNode: _nameFocusNode,
-                    decoration: _fieldStyle("Nom du produit", Icons.shopping_bag, checking: _isCheckingName, error: _nameError, valid: _isNameValid),
-                    validator: (v) => v!.isEmpty ? "Requis" : _nameError,
-                    onChanged: (val) { if(_nameError != null) setState(() => _nameError = null); },
-                  ),
-                  const SizedBox(height: 15),
-
-                  TextFormField(
-                    controller: _qrCodeController,
-                    decoration: _fieldStyle(
-                      "Code QR / Code-barres (Optionnel)",
-                      Icons.qr_code_2_rounded,
-                      suffix: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.document_scanner_rounded, color: Colors.blue),
-                            tooltip: "Scanner un code",
-                            onPressed: _scanProductCode,
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.autorenew_rounded, color: Colors.green),
-                            tooltip: "Générer un code",
-                            onPressed: _generateAutomaticQrCode,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-
-                  TextFormField(
-                    controller: _descriptionController,
-                    maxLines: 2,
-                    decoration: _fieldStyle(
-                      "Description",
-                      Icons.description,
-                      helperText: "💡 Séparez chaque élément/caractéristique par une virgule (ex: Rouge, 128Go, Neuf)",
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-
-                  Row(
-                    children: [
-                      Expanded(child: TextFormField(controller: _purchasePriceController, decoration: _fieldStyle("Prix Achat", Icons.add_shopping_cart), keyboardType: TextInputType.number)),
-                      const SizedBox(width: 10),
-                      Expanded(child: TextFormField(controller: _priceController, decoration: _fieldStyle("Prix Vente", Icons.sell), keyboardType: TextInputType.number, validator: (v) => v!.isEmpty ? "Requis" : null)),
-                    ],
-                  ),
-                  const SizedBox(height: 15),
-
-                  Row(
-                    children: [
-                      Expanded(child: TextFormField(controller: _productQteController, decoration: _fieldStyle("Quantité", Icons.inventory), keyboardType: TextInputType.number)),
-                      const SizedBox(width: 10),
-                      Expanded(child: TextFormField(controller: _stockAlertController, decoration: _fieldStyle("Alerte Stock", Icons.warning), keyboardType: TextInputType.number)),
-                    ],
-                  ),
-                  const SizedBox(height: 35),
-
-                  SizedBox(
-                    height: 55,
-                    child: ElevatedButton(
-                      onPressed: (_loading || !_isOnline || _nameError != null) ? null : _saveProduct,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF9800),
-                        disabledBackgroundColor: Colors.grey.shade400,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                      ),
-                      child: _loading
-                          ? const CircularProgressIndicator(color: Colors.white)
-                          : Text(
-                        _isOnline ? "ENREGISTRER" : "CONNEXION REQUISE",
-                        style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            FormSection(
+              titre: "Informations",
+              icone: Icons.inventory_2_outlined,
+              children: [
+                TextFormField(
+                  controller: _nameController,
+                  focusNode: _nameFocusNode,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.next,
+                  decoration: champ("Nom du produit", Icons.shopping_bag_outlined,
+                      indice: "Ex. Coca-Cola 33 cl",
+                      erreur: _nameError,
+                      suffixe: etatVerification(enCours: _isCheckingName, valide: _isNameValid)),
+                  validator: (v) => (v == null || v.trim().isEmpty) ? "Donnez un nom au produit" : _nameError,
+                  onChanged: (_) {
+                    if (_nameError != null || _isNameValid) {
+                      setState(() { _nameError = null; _isNameValid = false; });
+                    }
+                  },
+                ),
+                TextFormField(
+                  controller: _descriptionController,
+                  maxLines: 3,
+                  minLines: 2,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: champ("Caractéristiques", Icons.notes_rounded,
+                      indice: "Rouge, 128 Go, Neuf",
+                      aide: "Séparez chaque caractéristique par une virgule. Facultatif."),
+                ),
+              ],
             ),
-          ),
-        ],
+            FormSection(
+              titre: "Prix",
+              icone: Icons.sell_outlined,
+              children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _purchasePriceController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: _chiffres,
+                      textInputAction: TextInputAction.next,
+                      decoration: champ("Prix d'achat", Icons.south_west_rounded, suffixeTexte: "FCFA"),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _priceController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: _chiffres,
+                      textInputAction: TextInputAction.next,
+                      decoration: champ("Prix de vente", Icons.north_east_rounded, suffixeTexte: "FCFA"),
+                      validator: (v) => _nombre(_priceController) == null ? "Prix requis" : null,
+                    ),
+                  ),
+                ]),
+                _apercuMarge(),
+              ],
+            ),
+            FormSection(
+              titre: "Stock",
+              sousTitre: "Vous serez alerté quand la quantité descend sous le seuil.",
+              icone: Icons.warehouse_outlined,
+              children: [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: _productQteController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: _chiffres,
+                      textInputAction: TextInputAction.next,
+                      decoration: champ("Quantité", Icons.inventory_outlined, indice: "0"),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _stockAlertController,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      inputFormatters: _chiffres,
+                      decoration: champ("Seuil d'alerte", Icons.notifications_none_rounded, indice: "0"),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+            FormSection(
+              titre: "Code-barres / QR",
+              sousTitre: "Pour vendre en scannant le produit. Facultatif.",
+              icone: Icons.qr_code_2_rounded,
+              children: [
+                TextFormField(
+                  controller: _qrCodeController,
+                  decoration: champ("Code", Icons.tag_rounded, indice: "Scannez ou générez un code"),
+                ),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _loading ? null : _scanProductCode,
+                      icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                      label: const Text("Scanner"),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _loading ? null : _generateAutomaticQrCode,
+                      icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                      label: const Text("Générer"),
+                    ),
+                  ),
+                ]),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

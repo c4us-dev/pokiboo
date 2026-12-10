@@ -1,4 +1,4 @@
-package com.example.fada;
+package com.c4uslabs.pokiboo;
 
 import io.flutter.embedding.android.FlutterActivity;
 

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import '../services/dashboard_service.dart';
 import '../services/depense_service.dart';
 
@@ -29,19 +31,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return DefaultTabController(
       length: 3, // 3 Onglets
       child: Scaffold(
-        backgroundColor: const Color(0xFFF9F7F2), // Fond crème léger
+        backgroundColor: AppColors.background, // Fond crème léger
         appBar: AppBar(
           title: const Text(
             "Tableau de bord",
-            style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
+            style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.ink),
           ),
           backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          foregroundColor: AppColors.ink,
           elevation: 0,
           bottom: const TabBar(
-            labelColor: Colors.orange,
-            unselectedLabelColor: Colors.grey,
-            indicatorColor: Colors.orange,
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.muted,
+            indicatorColor: AppColors.primary,
             indicatorWeight: 3,
             tabs: [
               Tab(icon: Icon(Icons.today), text: "Résumé"),
@@ -78,14 +80,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: Colors.grey.withOpacity(0.2)),
+            border: Border.all(color: AppColors.muted.withOpacity(0.2)),
           ),
           child: ListTile(
             title: Text(
               "Date : ${selectedDailyDate.day}/${selectedDailyDate.month}/${selectedDailyDate.year}",
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            trailing: const Icon(Icons.calendar_month, color: Color(0xFFFF9800)),
+            trailing: const Icon(Icons.calendar_month, color: AppColors.primary),
             onTap: () async {
               final picked = await showDatePicker(
                 context: context,
@@ -108,7 +110,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ]),
             builder: (context, AsyncSnapshot<List<dynamic>> snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator(color: Color(0xFFFF9800)));
+                return const Center(child: CircularProgressIndicator(color: AppColors.primary));
               }
 
               final summary = snapshot.data?[0] ?? {};
@@ -125,9 +127,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     mainAxisSpacing: 12,
                     childAspectRatio: 0.95,
                     children: [
-                      _buildStatCard("Ventes", "${summary['totalCommandes'] ?? 0} FCFA", Icons.trending_up, Colors.green),
-                      _buildStatCard("Dépenses", "${summary['totalDepenses'] ?? 0} FCFA", Icons.trending_down, Colors.red),
-                      _buildStatCard("Bénéfice", "${summary['benefice'] ?? 0} FCFA", Icons.account_balance_wallet, Colors.blue),
+                      _buildStatCard("Ventes", fcfa(summary['totalCommandes'] ?? 0), Icons.trending_up, AppColors.success),
+                      _buildStatCard("Dépenses", fcfa(summary['totalDepenses'] ?? 0), Icons.trending_down, AppColors.danger),
+                      _buildStatCard("Bénéfice", fcfa(summary['benefice'] ?? 0), Icons.account_balance_wallet, AppColors.info),
                     ],
                   ),
                   const SizedBox(height: 25),
@@ -142,7 +144,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(15),
-                      border: Border.all(color: Colors.grey.withOpacity(0.1)),
+                      border: Border.all(color: AppColors.muted.withOpacity(0.1)),
                     ),
                     child: Column(
                       children: paymentStats.entries.map((entry) {
@@ -156,7 +158,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             child: Icon(_getIconForMethod(entry.key), color: _getColorForMethod(entry.key)),
                           ),
                           title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          trailing: Text("${entry.value} FCFA", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                          trailing: Text(fcfa(entry.value), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                         );
                       }).toList(),
                     ),
@@ -179,7 +181,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       future: _dashboardService.getSalesByUser(widget.structureId),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator(color: Colors.orange));
+          return const Center(child: CircularProgressIndicator(color: AppColors.primary));
         }
 
         final usersData = snapshot.data ?? [];
@@ -203,10 +205,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: Colors.grey.withOpacity(0.1)),
+                border: Border.all(color: AppColors.muted.withOpacity(0.1)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
+                    color: AppColors.ink.withOpacity(0.02),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   )
@@ -214,20 +216,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               child: ListTile(
                 leading: CircleAvatar(
-                  backgroundColor: Colors.orange.withOpacity(0.1),
-                  child: const Icon(Icons.person, color: Colors.orange),
+                  backgroundColor: AppColors.primary.withOpacity(0.1),
+                  child: const Icon(Icons.person, color: AppColors.primary),
                 ),
                 title: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                 subtitle: const Text("Total des commandes validées"),
                 trailing: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: Colors.green.withOpacity(0.1),
+                    color: AppColors.success.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
-                    "${amount.toStringAsFixed(0)} FCFA",
-                    style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 14),
+                    fcfa(amount),
+                    style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.bold, fontSize: 14),
                   ),
                 ),
               ),
@@ -255,14 +257,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(15),
-            border: Border.all(color: Colors.grey.withOpacity(0.2)),
+            border: Border.all(color: AppColors.muted.withOpacity(0.2)),
           ),
           child: ListTile(
             title: Text(
               "Période : ${monthNames[selectedMonthlyDate.month - 1]} ${selectedMonthlyDate.year}",
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
-            trailing: const Icon(Icons.calendar_view_month, color: Colors.orange),
+            trailing: const Icon(Icons.calendar_view_month, color: AppColors.primary),
             onTap: () => _selectMonthAndYear(context),
           ),
         ),
@@ -275,7 +277,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ]),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator(color: Colors.orange));
+                return const Center(child: CircularProgressIndicator(color: AppColors.primary));
               }
 
               final Map<String, dynamic> rawSalesData = snapshot.data?[0] ?? {};
@@ -329,24 +331,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         Expanded(
                           child: _buildSummaryMiniCard(
                               "Ventes",
-                              "${totalSales.toStringAsFixed(0)} FCFA",
-                              Colors.orange
+                              fcfa(totalSales),
+                              AppColors.primary
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: _buildSummaryMiniCard(
                               "Dépenses",
-                              "${totalExpenses.toStringAsFixed(0)} FCFA",
-                              Colors.redAccent
+                              fcfa(totalExpenses),
+                              AppColors.danger
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: _buildSummaryMiniCard(
                               "Résultat",
-                              "${netResult.toStringAsFixed(0)} FCFA",
-                              netResult >= 0 ? Colors.green : Colors.deepOrange
+                              fcfa(netResult),
+                              netResult >= 0 ? AppColors.success : AppColors.primary
                           ),
                         ),
                       ],
@@ -359,7 +361,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const Text(
                         "Comparatif des flux de trésorerie par jour",
-                        style: TextStyle(color: Colors.grey, fontSize: 13)
+                        style: TextStyle(color: AppColors.muted, fontSize: 13)
                     ),
                     const SizedBox(height: 15),
 
@@ -369,10 +371,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.grey.withOpacity(0.1)),
+                        border: Border.all(color: AppColors.muted.withOpacity(0.1)),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.01),
+                            color: AppColors.ink.withOpacity(0.01),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           )
@@ -396,7 +398,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 width: 55,
                                 margin: const EdgeInsets.symmetric(horizontal: 4),
                                 decoration: BoxDecoration(
-                                  color: Colors.grey.withOpacity(0.03),
+                                  color: AppColors.muted.withOpacity(0.03),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Column(
@@ -409,13 +411,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         FittedBox(
                                           child: Text(
                                             saleVal > 0 ? "${(saleVal / 1000).toStringAsFixed(0)}k" : "-",
-                                            style: const TextStyle(fontSize: 7, fontWeight: FontWeight.bold, color: Colors.orange),
+                                            style: const TextStyle(fontSize: 7, fontWeight: FontWeight.bold, color: AppColors.primary),
                                           ),
                                         ),
                                         FittedBox(
                                           child: Text(
                                             expVal > 0 ? "${(expVal / 1000).toStringAsFixed(0)}k" : "-",
-                                            style: const TextStyle(fontSize: 7, fontWeight: FontWeight.bold, color: Colors.redAccent),
+                                            style: const TextStyle(fontSize: 7, fontWeight: FontWeight.bold, color: AppColors.danger),
                                           ),
                                         ),
                                       ],
@@ -433,7 +435,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           width: 14,
                                           decoration: BoxDecoration(
                                             gradient: const LinearGradient(
-                                              colors: [Colors.orange, Colors.orangeAccent],
+                                              colors: [AppColors.primary, AppColors.primary],
                                               begin: Alignment.topCenter,
                                               end: Alignment.bottomCenter,
                                             ),
@@ -447,7 +449,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           width: 14,
                                           decoration: BoxDecoration(
                                             gradient: const LinearGradient(
-                                              colors: [Colors.redAccent, Colors.red],
+                                              colors: [AppColors.danger, AppColors.danger],
                                               begin: Alignment.topCenter,
                                               end: Alignment.bottomCenter,
                                             ),
@@ -460,7 +462,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     // Numéro du Jour
                                     Text(
                                       day,
-                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey),
+                                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppColors.muted),
                                     ),
                                   ],
                                 ),
@@ -473,9 +475,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                     const SizedBox(height: 25),
                     // Légendes explicatives
-                    _buildLegendRow("Montant maximal enregistré", "${maxAmount.toStringAsFixed(0)} FCFA", Colors.blueGrey),
-                    _buildLegendRow("Vente Quotidienne", "Barre Orange", Colors.orange),
-                    _buildLegendRow("Dépense Quotidienne", "Barre Rouge", Colors.redAccent),
+                    _buildLegendRow("Montant maximal enregistré", fcfa(maxAmount), AppColors.muted),
+                    _buildLegendRow("Vente Quotidienne", "Barre Orange", AppColors.primary),
+                    _buildLegendRow("Dépense Quotidienne", "Barre Rouge", AppColors.danger),
                     const SizedBox(height: 30),
                   ],
                 ),
@@ -500,7 +502,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         children: [
           Text(
             title,
-            style: const TextStyle(fontSize: 11, color: Colors.grey, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 11, color: AppColors.muted, fontWeight: FontWeight.w600),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
@@ -544,7 +546,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         icon: const Icon(Icons.arrow_back_ios, size: 16),
                         onPressed: () => setDialogState(() => tempYear--),
                       ),
-                      Text("$tempYear", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.orange)),
+                      Text("$tempYear", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.primary)),
                       IconButton(
                         icon: const Icon(Icons.arrow_forward_ios, size: 16),
                         onPressed: tempYear < DateTime.now().year
@@ -581,14 +583,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           child: Container(
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: isSelected ? Colors.orange : Colors.grey.withOpacity(0.1),
+                              color: isSelected ? AppColors.primary : AppColors.muted.withOpacity(0.1),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
                               abbrevName,
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: isSelected ? Colors.white : Colors.black,
+                                color: isSelected ? Colors.white : AppColors.ink,
                               ),
                             ),
                           ),
@@ -600,11 +602,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               actions: [
                 TextButton(
-                  child: const Text("ANNULER", style: TextStyle(color: Colors.grey)),
+                  child: const Text("ANNULER", style: TextStyle(color: AppColors.muted)),
                   onPressed: () => Navigator.pop(context),
                 ),
                 ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
+                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                   child: const Text("VALIDER", style: TextStyle(color: Colors.white)),
                   onPressed: () {
                     setState(() {
@@ -631,7 +633,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               Container(width: 12, height: 12, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
               const SizedBox(width: 8),
-              Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.grey)),
+              Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.muted)),
             ],
           ),
           Text(value, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
@@ -645,14 +647,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
+        border: Border.all(color: AppColors.muted.withOpacity(0.1)),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, color: color, size: 24),
           const SizedBox(height: 6),
-          Text(title, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+          Text(title, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
           const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4.0),
@@ -675,9 +677,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Color _getColorForMethod(String method) {
     method = method.toLowerCase();
-    if (method.contains("orange")) return Colors.orange;
-    if (method.contains("mobicash") || method.contains("moov")) return Colors.green;
-    if (method.contains("cash")) return Colors.blueGrey;
-    return Colors.blue;
+    if (method.contains("orange")) return AppColors.primary;
+    if (method.contains("mobicash") || method.contains("moov")) return AppColors.success;
+    if (method.contains("cash")) return AppColors.muted;
+    return AppColors.info;
   }
 }

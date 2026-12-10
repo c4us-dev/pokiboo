@@ -28,7 +28,7 @@
     </queries>
 
     <application
-        android:label="pokiboo"
+        android:label="Pokiboo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 

@@ -1,3 +1,4 @@
+import 'package:pokiboo/utils/format.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -65,7 +66,7 @@ class ReceiptService {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text("TOTAL", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
-                  pw.Text("${cart.totalAmount.toStringAsFixed(0)} FCFA", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
+                  pw.Text(fcfa(cart.totalAmount), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
                 ],
               ),
               pw.SizedBox(height: 15),

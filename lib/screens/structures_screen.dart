@@ -1,4 +1,5 @@
 import 'package:pokiboo/providers/cart_provider.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/services/sync_service.dart';
 import 'package:pokiboo/widgets/product_image_widget.dart';
 import 'package:flutter/material.dart';
@@ -65,17 +66,9 @@ class _StructuresScreenState extends State<StructuresScreen> {
         }
       } */
 
-      // 1. Récupération directe de TOUTES les lignes sans filtre utilisateur pour tester
-      final db = await _dbHelper.database; // Ou la méthode d'accès à l'instance
-      final List<Map<String, dynamic>> allTableData = await db.query('structures');
-      debugPrint("📊 TOTAL absolu de lignes dans la table structures : ${allTableData.length}");
-      if (allTableData.isNotEmpty) {
-        debugPrint("🔍 Exemple première ligne SQLite : ${allTableData.first}");
-      }
-
-      // 2. Requête filtrée par userId
-      final List<Map<String, dynamic>> rawData = await _dbHelper.getLocalStructuresByUser(userId);
-      debugPrint("📦 Structures retournées par getLocalStructuresByUser('$userId') : ${rawData.length}");
+      final rawData = List<Map<String, dynamic>>.from(await _dbHelper.getLocalStructuresByUser(userId))
+        // ordre stable (alphabétique) : la liste ne « saute » plus entre deux ouvertures
+        ..sort((x, y) => '${x['nomStructure'] ?? ''}'.toLowerCase().compareTo('${y['nomStructure'] ?? ''}'.toLowerCase()));
 
       if (mounted) {
         setState(() {
@@ -120,18 +113,13 @@ class _StructuresScreenState extends State<StructuresScreen> {
         (userProfile!.toLowerCase().contains("admin") || userProfile!.toLowerCase().contains("super"));
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: true,
-        title: const Text(
-            "Nos Business",
-            style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold, letterSpacing: 0.3)
-        ),
+        title: const Text("Mes business"),
         actions: [
           IconButton(
-            icon: const Icon(Icons.home_rounded, color: Color(0xFFFF9800), size: 26),
+            tooltip: "Accueil",
+            icon: const Icon(Icons.home_outlined),
             onPressed: () => Navigator.pushAndRemoveUntil(context, MaterialPageRoute(builder: (_) => const HomeScreen()), (r) => false),
           ),
         ],
@@ -149,7 +137,7 @@ class _StructuresScreenState extends State<StructuresScreen> {
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonEspaceScreen())),
         label: const Text("Admin", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
         icon: const Icon(Icons.admin_panel_settings_rounded, color: Colors.white),
-        backgroundColor: const Color(0xFFFF9800),
+        backgroundColor: AppColors.primary,
         elevation: 4,
       )
           : null,
@@ -160,7 +148,7 @@ class _StructuresScreenState extends State<StructuresScreen> {
     if (isLoading) {
       return const Center(
         key: ValueKey('loading_structures'),
-        child: CircularProgressIndicator(color: Color(0xFFFF9800)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
 
@@ -175,7 +163,7 @@ class _StructuresScreenState extends State<StructuresScreen> {
         Expanded(
           child: RefreshIndicator(
             onRefresh: fetchStructures,
-            color: const Color(0xFFFF9800),
+            color: AppColors.primary,
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
               itemCount: allStructures.length,
@@ -197,18 +185,18 @@ class _StructuresScreenState extends State<StructuresScreen> {
           const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text("Bonjour,", style: TextStyle(color: Color(0xFF64748B), fontSize: 15)),
+              Text("Choisissez un business", style: TextStyle(color: AppColors.muted, fontSize: 14)),
               SizedBox(height: 4),
-              Text("Gérez vos espaces", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF1E293B), letterSpacing: -0.5)),
+              Text("Où vendez-vous aujourd'hui ?", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.ink, letterSpacing: -0.4)),
             ],
           ),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFFFF9800).withOpacity(0.1),
+              color: AppColors.primary.withOpacity(0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.business_center_rounded, color: Color(0xFFFF9800), size: 26),
+            child: const Icon(Icons.business_center_rounded, color: AppColors.primary, size: 26),
           )
         ],
       ),
@@ -225,20 +213,20 @@ class _StructuresScreenState extends State<StructuresScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: Colors.grey.shade100, shape: BoxShape.circle),
-              child: Icon(Icons.cloud_off_rounded, size: 64, color: Colors.grey.shade400),
+              decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
+              child: Icon(Icons.cloud_off_rounded, size: 64, color: AppColors.subtle),
             ),
             const SizedBox(height: 24),
-            const Text("Aucun espace trouvé", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
+            const Text("Aucun espace trouvé", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.ink)),
             const SizedBox(height: 8),
-            const Text("Vérifiez que vous avez déjà effectué une synchronisation en ligne au moins une fois.", textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 14, height: 1.4)),
+            const Text("Vérifiez que vous avez déjà effectué une synchronisation en ligne au moins une fois.", textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 14, height: 1.4)),
             const SizedBox(height: 24),
             TextButton.icon(
               onPressed: isRefreshing ? null : fetchStructures,
               icon: isRefreshing
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Color(0xFFFF9800), strokeWidth: 2))
-                  : const Icon(Icons.refresh_rounded, color: Color(0xFFFF9800)),
-              label: Text(isRefreshing ? "Chargement..." : "Réessayer", style: const TextStyle(color: Color(0xFFFF9800), fontWeight: FontWeight.bold)),
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 2))
+                  : const Icon(Icons.refresh_rounded, color: AppColors.primary),
+              label: Text(isRefreshing ? "Chargement..." : "Réessayer", style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
             ),
           ],
         ),
@@ -253,9 +241,9 @@ class _StructuresScreenState extends State<StructuresScreen> {
 
     return Container(
       decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surface,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 12, offset: const Offset(0, 4))]
+          border: Border.all(color: AppColors.border),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -266,29 +254,35 @@ class _StructuresScreenState extends State<StructuresScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: ProductImageWidget(
-                    localPath: localPath,
-                    networkUrl: photoUrl,
-                    borderRadius: null,
+                // Photo seulement si le business en a une : sinon la carte reste compacte
+                if (localPath.isNotEmpty || photoUrl.isNotEmpty)
+                  AspectRatio(
+                    aspectRatio: 16 / 9,
+                    child: ProductImageWidget(
+                      localPath: localPath,
+                      networkUrl: photoUrl,
+                      borderRadius: null,
+                    ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.all(18),
                   child: Row(
                     children: [
+                      if (localPath.isEmpty && photoUrl.isEmpty) ...[
+                        _initialesBusiness(s['nomStructure']?.toString() ?? '?'),
+                        const SizedBox(width: 14),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(s['nomStructure'] ?? 'Structure', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Color(0xFF1E293B), letterSpacing: 0.2)),
+                            Text(s['nomStructure'] ?? 'Structure', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.ink, letterSpacing: 0.2)),
                             const SizedBox(height: 6),
                             Row(
                               children: [
-                                Icon(Icons.location_on_rounded, size: 14, color: Colors.grey.shade400),
+                                Icon(Icons.location_on_rounded, size: 14, color: AppColors.subtle),
                                 const SizedBox(width: 4),
-                                Text(s['villeStructure'] ?? 'Ville non précisée', style: const TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+                                Text(s['villeStructure'] ?? 'Ville non précisée', style: const TextStyle(color: AppColors.muted, fontSize: 13)),
                               ],
                             ),
                           ],
@@ -296,8 +290,8 @@ class _StructuresScreenState extends State<StructuresScreen> {
                       ),
                       Container(
                         padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(color: const Color(0xFFFF9800).withOpacity(0.08), shape: BoxShape.circle),
-                        child: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Color(0xFFFF9800)),
+                        decoration: BoxDecoration(color: AppColors.primary.withOpacity(0.08), shape: BoxShape.circle),
+                        child: const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.primary),
                       )
                     ],
                   ),
@@ -307,6 +301,18 @@ class _StructuresScreenState extends State<StructuresScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _initialesBusiness(String nom) {
+    final mots = nom.trim().split(RegExp(r'\s+')).where((m) => m.isNotEmpty).toList();
+    final texte = mots.isEmpty ? '?' : (mots.first[0] + (mots.length > 1 ? mots[1][0] : '')).toUpperCase();
+    return Container(
+      width: 48,
+      height: 48,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(14)),
+      child: Text(texte, style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 17)),
     );
   }
 }

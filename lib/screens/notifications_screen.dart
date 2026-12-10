@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import '../services/database/database_helper.dart';
 
 class NotificationsScreen extends StatefulWidget {
@@ -48,15 +49,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       appBar: AppBar(
         title: Text(
           "Notifications (${_alerts.length})", // 👈 Optionnel : Afficher aussi le nombre dans le titre
-          style: const TextStyle(color: Colors.black, fontSize: 18, fontWeight: FontWeight.w600),
+          style: const TextStyle(color: AppColors.ink, fontSize: 18, fontWeight: FontWeight.w600),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.black),
+        iconTheme: const IconThemeData(color: AppColors.ink),
         centerTitle: true,
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Colors.black))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.ink))
           : Column(
         children: [
           if (_alerts.isNotEmpty)
@@ -64,19 +65,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               margin: const EdgeInsets.fromLTRB(20, 10, 20, 10),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.1),
+                color: AppColors.primary.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.orange.withOpacity(0.3)),
+                border: Border.all(color: AppColors.primary.withOpacity(0.3)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline, color: Colors.orange, size: 20),
+                  const Icon(Icons.info_outline, color: AppColors.primary, size: 20),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       // 🔍 Message dynamique affichant le nombre exact de produits
                       "${_alerts.length} ${_alerts.length > 1 ? 'produits sont en alerte' : 'produit est en alerte'}. Merci de contacter le responsable.",
-                      style: const TextStyle(color: Colors.orange, fontWeight: FontWeight.w600, fontSize: 13),
+                      style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                   ),
                 ],
@@ -106,7 +107,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       ),
       child: Row(
         children: [
-          Container(width: 4, height: 24, color: Colors.orange),
+          Container(width: 4, height: 24, color: AppColors.primary),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -114,11 +115,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               children: [
                 Text(item['productName'] ?? "Produit", style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
                 const SizedBox(height: 4),
-                Text("Stock bas : ${item['productQte']} restant", style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
+                Text("Stock bas : ${item['productQte']} restant", style: TextStyle(color: AppColors.muted, fontSize: 13)),
               ],
             ),
           ),
-          const Icon(Icons.warning_amber_rounded, size: 20, color: Colors.orange),
+          const Icon(Icons.warning_amber_rounded, size: 20, color: AppColors.primary),
         ],
       ),
     );

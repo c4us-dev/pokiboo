@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import '../services/dashboard_service.dart';
 
 class MiniDashboardScreen extends StatefulWidget {
@@ -19,14 +21,14 @@ class _MiniDashboardScreenState extends State<MiniDashboardScreen> {
     String formattedDate = selectedDate.toIso8601String().split('T')[0];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text(
           "Mini Dashboard",
-          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
+          style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.ink),
         ),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
       ),
       body: Column(
@@ -37,14 +39,14 @@ class _MiniDashboardScreenState extends State<MiniDashboardScreen> {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(15),
-              border: Border.all(color: Colors.grey.withOpacity(0.2)),
+              border: Border.all(color: AppColors.muted.withOpacity(0.2)),
             ),
             child: ListTile(
               title: Text(
                 "Date : ${selectedDate.day}/${selectedDate.month}/${selectedDate.year}",
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
-              trailing: const Icon(Icons.calendar_month, color: Color(0xFFFF9800)),
+              trailing: const Icon(Icons.calendar_month, color: AppColors.primary),
               onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
@@ -66,7 +68,7 @@ class _MiniDashboardScreenState extends State<MiniDashboardScreen> {
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(
-                    child: CircularProgressIndicator(color: Color(0xFFFF9800)),
+                    child: CircularProgressIndicator(color: AppColors.primary),
                   );
                 }
 
@@ -88,27 +90,27 @@ class _MiniDashboardScreenState extends State<MiniDashboardScreen> {
                       // Ventes
                       _buildSummaryCard(
                         title: "Ventes Total",
-                        amount: "$totalVentes FCFA",
+                        amount: fcfa(totalVentes),
                         icon: Icons.trending_up_rounded,
-                        color: Colors.green,
+                        color: AppColors.success,
                       ),
                       const SizedBox(height: 12),
 
                       // Dépenses
                       _buildSummaryCard(
                         title: "Dépenses Total",
-                        amount: "$totalDepenses FCFA",
+                        amount: fcfa(totalDepenses),
                         icon: Icons.trending_down_rounded,
-                        color: Colors.redAccent,
+                        color: AppColors.danger,
                       ),
                       const SizedBox(height: 12),
 
                       // Bénéfice / Résultat net
                       _buildSummaryCard(
                         title: "Bénéfice Net",
-                        amount: "$benefice FCFA",
+                        amount: fcfa(benefice),
                         icon: Icons.account_balance_wallet_rounded,
-                        color: Colors.blue,
+                        color: AppColors.info,
                       ),
                     ],
                   ),
@@ -133,10 +135,10 @@ class _MiniDashboardScreenState extends State<MiniDashboardScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
+        border: Border.all(color: AppColors.muted.withOpacity(0.1)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.02),
+            color: AppColors.ink.withOpacity(0.02),
             blurRadius: 8,
             offset: const Offset(0, 3),
           ),
@@ -159,7 +161,7 @@ class _MiniDashboardScreenState extends State<MiniDashboardScreen> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 13, color: Colors.grey, fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontSize: 13, color: AppColors.muted, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
                 FittedBox(

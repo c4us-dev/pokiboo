@@ -1,5 +1,7 @@
 import 'package:pokiboo/services/database/database_helper.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:pokiboo/widgets/signature_c4us.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -27,6 +29,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _pendingSyncCount = 0;
   int _failedSyncCount = 0;
   bool _isInitialSyncing = true;
+  bool _syncEnCours = false; // synchro manuelle en arrière-plan (non bloquante)
 
   final DatabaseHelper _dbHelper = DatabaseHelper();
   final SyncService _syncService = SyncService();
@@ -65,7 +68,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const CircularProgressIndicator(color: Color(0xFFFF9800)),
+                const CircularProgressIndicator(color: AppColors.primary),
                 const SizedBox(height: 20),
                 Text(
                   title,
@@ -75,7 +78,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Text(
                   message,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.grey, fontSize: 13),
+                  style: const TextStyle(color: AppColors.muted, fontSize: 13),
                 ),
               ],
             ),
@@ -122,12 +125,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
                 if (mounted) {
                   Navigator.pop(context); // Fermeture du dialog
-                  _showSnackBar("Initialisation réussie ✅", Colors.green);
+                  _showSnackBar("Initialisation réussie ✅", AppColors.success);
                 }
               } catch (e) {
                 if (mounted) {
                   Navigator.pop(context); // Fermeture du dialog en cas d'erreur
-                  _showSnackBar("Erreur lors de l'initialisation : $e", Colors.redAccent);
+                  _showSnackBar("Erreur lors de l'initialisation : $e", AppColors.danger);
                 }
               }
             });
@@ -201,39 +204,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Synchronisation manuelle via le bouton Dashboard
   Future<void> _handleManualSync() async {
-    bool online = await NetworkChecker.isBackendAccessible();
-    if (!online) {
-      _showSnackBar("Aucune connexion au serveur ❌", Colors.redAccent);
-      return;
-    }
-
-    _showSyncProgressDialog(
-      title: "Synchronisation en cours...",
-      message: "Mise à jour des données locales avec le serveur.",
-    );
-
+    if (_syncEnCours) return;
+    setState(() => _syncEnCours = true);
     try {
+      final online = await NetworkChecker.isBackendAccessible(forcer: true);
+      if (!online) {
+        _showSnackBar("Aucune connexion au serveur ❌", AppColors.danger);
+        return;
+      }
+      // Pas de fenêtre bloquante : l'utilisateur peut continuer à travailler pendant la synchro
       await _syncService.fullSynchronization(_userId ?? "");
+      await Future.wait([_refreshPendingCount(), _loadUserProfile(), _loadLastSyncDate()]);
 
-      await _refreshPendingCount();
-      await _loadUserProfile();
-      await _loadLastSyncDate();
-
-      if (mounted) {
-        Navigator.pop(context);
-        if (_pendingSyncCount > 0) {
-          _showSnackBar("$_pendingSyncCount action(s) toujours en attente : réessayez plus tard ⏳", Colors.orange);
-        } else if (_failedSyncCount > 0) {
-          _showSnackBar("$_failedSyncCount action(s) refusée(s) par le serveur ⚠️", Colors.redAccent);
-        } else {
-          _showSnackBar("Synchronisation réussie ✅", Colors.green);
-        }
+      if (!mounted) return;
+      if (_pendingSyncCount > 0) {
+        _showSnackBar("$_pendingSyncCount action(s) toujours en attente : réessayez plus tard ⏳", AppColors.primary);
+      } else if (_failedSyncCount > 0) {
+        _showSnackBar("$_failedSyncCount action(s) refusée(s) par le serveur ⚠️", AppColors.danger);
+      } else {
+        _showSnackBar("Synchronisation réussie ✅", AppColors.success);
       }
     } catch (e) {
-      if (mounted) {
-        Navigator.pop(context);
-        _showSnackBar("Échec de la synchronisation : $e", Colors.redAccent);
-      }
+      _showSnackBar("Échec de la synchronisation : $e", AppColors.danger);
+    } finally {
+      if (mounted) setState(() => _syncEnCours = false);
     }
   }
 
@@ -313,7 +307,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                       if (isLoading)
                         const Padding(
                           padding: EdgeInsets.only(top: 15),
-                          child: CircularProgressIndicator(color: Color(0xFFFF9800)),
+                          child: CircularProgressIndicator(color: AppColors.primary),
                         ),
                     ],
                   ),
@@ -339,7 +333,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         setDialogState(() => isLoading = false);
                         _showSnackBar(
                           "Connexion Internet requise pour changer le PIN",
-                          Colors.redAccent,
+                          AppColors.danger,
                         );
                         return;
                       }
@@ -356,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         setDialogState(() => isLoading = false);
                         _showSnackBar(
                           "Échec de la mise à jour sur le serveur ❌",
-                          Colors.redAccent,
+                          AppColors.danger,
                         );
                         return;
                       }
@@ -374,7 +368,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         Navigator.pop(context); // Fermer la modale
                         _showSnackBar(
                           "PIN mis à jour avec succès. Veuillez vous re-connecter ✅",
-                          Colors.green,
+                          AppColors.success,
                         );
 
                         // 5. Déconnexion automatique et retour à l'écran de login
@@ -389,7 +383,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         errorMessage = "Erreur : $e";
                       }
 
-                      _showSnackBar(errorMessage, Colors.redAccent);
+                      _showSnackBar(errorMessage, AppColors.danger);
                     }
                   },
                   child: const Text("ENREGISTRER"),
@@ -403,11 +397,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _showSnackBar(String message, Color color) {
+    if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message), backgroundColor: color));
   }
 
   Future<void> _logout() async {
+    // Ferme la session (sinon l'application rouvrirait directement l'accueil).
+    // La base locale est gardée : ventes non envoyées et connexion hors ligne.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('userId');
     if (mounted) {
       Navigator.pushAndRemoveUntil(
           context,
@@ -421,17 +420,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFEBEE),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE57373)),
+        color: AppColors.dangerSoft,
+        borderRadius: BorderRadius.circular(AppSpace.radius),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
       ),
       child: Row(children: [
-        const Icon(Icons.sync_problem, color: Color(0xFFC62828)),
+        const Icon(Icons.sync_problem_rounded, color: AppColors.danger),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             "$_failedSyncCount action(s) n'ont pas pu être envoyées au serveur.",
-            style: const TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.w600),
+            style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600),
           ),
         ),
         TextButton(onPressed: _afficherEchecs, child: const Text("Détails")),
@@ -476,138 +475,222 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     if (_isInitialSyncing) {
-      return const Scaffold(
-          body: Center(
-              child: CircularProgressIndicator(color: Color(0xFFFF9800))));
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FA),
       appBar: AppBar(
-        title: const Text("POKIBOO-BOUTIQUE",
-            style: TextStyle(fontWeight: FontWeight.w900)),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
+        automaticallyImplyLeading: false,
+        titleSpacing: 20,
+        title: Row(children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(10)),
+            child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 20),
+          ),
+          const SizedBox(width: 10),
+          const Text("Pokiboo"),
+        ]),
         actions: [
-          IconButton(icon: const Icon(Icons.logout), onPressed: _logout)
+          IconButton(
+            tooltip: "Se déconnecter",
+            icon: const Icon(Icons.logout_rounded),
+            onPressed: _logout,
+          ),
+          const SizedBox(width: 8),
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-              children: [
-                _buildHeader(),
-                if (_failedSyncCount > 0) ...[const SizedBox(height: 16), _buildBandeauEchecs()],
-                const SizedBox(height: 30),
-                _buildMenuGrid(),
-              ]),
+        child: RefreshIndicator(
+          onRefresh: _handleManualSync,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            children: [
+              _buildHeader(),
+              if (_failedSyncCount > 0) ...[const SizedBox(height: 16), _buildBandeauEchecs()],
+              const SizedBox(height: 28),
+              const Text("Raccourcis",
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.muted, letterSpacing: 0.4)),
+              const SizedBox(height: 12),
+              _buildMenuGrid(),
+              const SizedBox(height: 32),
+              const SignatureC4us(hauteurLogo: 18),
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
   }
 
+  String get _initiales {
+    final mots = (_userName ?? '').trim().split(RegExp(r'\s+')).where((m) => m.isNotEmpty).toList();
+    if (mots.isEmpty) return '?';
+    return (mots.first[0] + (mots.length > 1 ? mots.last[0] : '')).toUpperCase();
+  }
+
+  /// Carte d'accueil : identité de l'utilisateur et état de la synchronisation.
   Widget _buildHeader() {
+    final enAttente = _pendingSyncCount > 0;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-          color: const Color(0xFFFF9800),
-          borderRadius: BorderRadius.circular(20)),
-      child: Row(children: [
-        const CircleAvatar(
-            radius: 30,
-            backgroundColor: Colors.white24,
-            child: Icon(Icons.person, size: 40, color: Colors.white)),
-        const SizedBox(width: 15),
-        Expanded(
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text("Bonjour, ${_userName ?? 'Utilisateur'}",
-                      style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold)),
-                  Text("Profil : ${_userProfile ?? 'Non défini'}",
-                      style: const TextStyle(color: Colors.white70))
-                ])),
+        gradient: const LinearGradient(
+          colors: [AppColors.ink, Color(0xFF1E293B)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(AppSpace.radiusLg),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: AppColors.primary,
+            child: Text(_initiales,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text("Bonjour 👋", style: TextStyle(color: Color(0xFF94A3B8), fontSize: 13)),
+              const SizedBox(height: 2),
+              Text(_userName ?? 'Utilisateur',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18)),
+            ]),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            ),
+            child: Text((_userProfile ?? 'Profil').toUpperCase(),
+                style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+          ),
+        ]),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(AppSpace.radius),
+          ),
+          child: Row(children: [
+            Icon(enAttente ? Icons.cloud_upload_outlined : Icons.cloud_done_outlined,
+                color: enAttente ? const Color(0xFFFBBF24) : const Color(0xFF4ADE80), size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(_syncEnCours
+                        ? "Synchronisation…"
+                        : enAttente ? "$_pendingSyncCount action(s) à envoyer" : "Données à jour",
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+                Text("Dernière synchro : $_lastSyncDateLabel",
+                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+              ]),
+            ),
+            TextButton.icon(
+              onPressed: _syncEnCours ? null : _handleManualSync,
+              style: TextButton.styleFrom(
+                  foregroundColor: Colors.white, disabledForegroundColor: const Color(0xFF94A3B8)),
+              icon: _syncEnCours
+                  ? const SizedBox(
+                      width: 16, height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.sync_rounded, size: 18),
+              label: Text(_syncEnCours ? "En cours" : "Synchroniser"),
+            ),
+          ]),
+        ),
       ]),
     );
   }
 
   Widget _buildMenuGrid() {
+    final tuiles = [
+      _buildMenuCard(
+        "Mes business",
+        "Ventes, stock et commandes",
+        Icons.storefront_rounded,
+        AppColors.primary,
+        AppColors.primarySoft,
+        () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StructuresScreen()))
+            .then((_) => _refreshPendingCount()),
+        principal: true,
+      ),
+      _buildMenuCard(
+        "Synchroniser",
+        _syncEnCours
+            ? "En cours…"
+            : _pendingSyncCount > 0 ? "$_pendingSyncCount en attente" : "Tout est à jour",
+        Icons.sync_rounded,
+        AppColors.info,
+        AppColors.infoSoft,
+        _handleManualSync,
+      ),
+      _buildMenuCard(
+        "Code PIN",
+        "Changer mon code",
+        Icons.lock_outline_rounded,
+        AppColors.violet,
+        AppColors.violetSoft,
+        _showChangePasswordDialog,
+      ),
+    ];
     return Column(children: [
+      tuiles.first,
+      const SizedBox(height: 12),
       Row(children: [
-        Expanded(
-            child: _buildMenuCard(
-                "Commencer",
-                "Mes structures",
-                Icons.storefront_rounded,
-                Colors.orange,
-                    () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => const StructuresScreen()))
-                    .then((_) => _refreshPendingCount()))),
-        const SizedBox(width: 15),
-        Expanded(
-            child: _buildMenuCard("Sécurité", "Code PIN", Icons.lock_outline,
-                Colors.purple, _showChangePasswordDialog)),
-      ]),
-      const SizedBox(height: 15),
-      Row(children: [
-        Expanded(
-            child: _buildMenuCard(
-                "Sync",
-                _pendingSyncCount > 0
-                    ? "$_pendingSyncCount en attente"
-                    : "Dernière : $_lastSyncDateLabel",
-                Icons.sync,
-                Colors.blue,
-                _handleManualSync)),
-        const SizedBox(width: 15),
-        const Expanded(child: SizedBox.shrink()),
+        Expanded(child: tuiles[1]),
+        const SizedBox(width: 12),
+        Expanded(child: tuiles[2]),
       ]),
     ]);
   }
 
-  Widget _buildMenuCard(
-      String title, String subtitle, IconData icon, Color color, VoidCallback onTap) {
-    return Container(
-      decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-                color: color.withOpacity(0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4))
-          ]),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                          color: color.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12)),
-                      child: Icon(icon, color: color, size: 24)),
-                  const SizedBox(height: 15),
-                  Text(title,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16)),
-                  Text(subtitle,
-                      style: TextStyle(
-                          color: Colors.grey.shade600, fontSize: 12)),
+  Widget _buildMenuCard(String title, String subtitle, IconData icon, Color color, Color fond, VoidCallback onTap,
+      {bool principal = false}) {
+    final icone = Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(12)),
+      child: Icon(icon, color: color, size: 24),
+    );
+    final textes = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.ink)),
+      const SizedBox(height: 2),
+      Text(subtitle,
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+    ]);
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpace.radiusLg),
+        side: const BorderSide(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: principal
+              ? Row(children: [
+                  icone,
+                  const SizedBox(width: 14),
+                  Expanded(child: textes),
+                  const Icon(Icons.arrow_forward_rounded, color: AppColors.primary),
+                ])
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  icone,
+                  const SizedBox(height: 14),
+                  textes,
                 ]),
-          ),
         ),
       ),
     );

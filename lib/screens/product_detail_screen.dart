@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import 'package:provider/provider.dart'; // ✅ Nécessaire pour le panier
 import '../providers/cart_provider.dart'; // ✅ Votre modèle de gestion du panier
 
@@ -35,7 +37,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           SliverAppBar(
             expandedHeight: 350,
             pinned: true,
-            backgroundColor: const Color(0xFFFF9800),
+            backgroundColor: AppColors.primary,
             iconTheme: const IconThemeData(color: Colors.white),
             flexibleSpace: FlexibleSpaceBar(
               background: Hero(
@@ -43,8 +45,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 child: imageUrl.isNotEmpty
                     ? Image.network(imageUrl, fit: BoxFit.cover)
                     : Container(
-                    color: Colors.orange[100],
-                    child: const Icon(Icons.image, size: 100, color: Colors.orange)
+                    color: AppColors.primarySoft,
+                    child: const Icon(Icons.image, size: 100, color: AppColors.primary)
                 ),
               ),
             ),
@@ -67,10 +69,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         ),
                       ),
                       Text(
-                          "$prix FCFA",
+                          fcfa(prix),
                           style: const TextStyle(
                               fontSize: 22,
-                              color: Color(0xFFFF9800),
+                              color: AppColors.primary,
                               fontWeight: FontWeight.w900
                           )
                       ),
@@ -86,7 +88,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   const SizedBox(height: 10),
                   Text(
                       desc,
-                      style: TextStyle(fontSize: 16, color: Colors.grey[800], height: 1.5)
+                      style: TextStyle(fontSize: 16, color: AppColors.inkSoft, height: 1.5)
                   ),
 
                   const SizedBox(height: 30),
@@ -95,7 +97,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.grey[100],
+                      color: AppColors.background,
                       borderRadius: BorderRadius.circular(15),
                     ),
                     child: Row(
@@ -156,7 +158,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text("✅ $_quantity $nom ajouté(s) au panier"),
-                    backgroundColor: Colors.green,
+                    backgroundColor: AppColors.success,
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
@@ -167,7 +169,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)
               ),
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
+                backgroundColor: AppColors.primary,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
               ),
             ),
@@ -186,9 +188,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: Colors.grey[300]!),
+          border: Border.all(color: AppColors.border),
         ),
-        child: Icon(icon, color: const Color(0xFFFF9800)),
+        child: Icon(icon, color: AppColors.primary),
       ),
     );
   }

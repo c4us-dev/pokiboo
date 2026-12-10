@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/structure_service.dart';
@@ -8,6 +10,31 @@ import '../services/sync_service.dart';
 import '../models/subscription_plan.dart';
 import 'structure_categories_screen.dart';
 import 'subscription_screen.dart';
+
+/// Photo d'un business : cache disque (pas de re-téléchargement à chaque ouverture)
+/// et décodage à la taille affichée.
+Widget _photoBusiness(BuildContext context, String chemin, {double iconeTaille = 40}) {
+  final largeur = (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio).round().clamp(200, 1080);
+  final erreur = Center(child: Icon(Icons.image_not_supported_outlined, size: iconeTaille, color: AppColors.subtle));
+  if (chemin.startsWith('http')) {
+    return CachedNetworkImage(
+      imageUrl: chemin,
+      fit: BoxFit.cover,
+      memCacheWidth: largeur,
+      fadeInDuration: const Duration(milliseconds: 150),
+      placeholder: (_, __) => Container(color: AppColors.surfaceAlt),
+      errorWidget: (_, __, ___) => erreur,
+    );
+  }
+  return Image.file(
+    File(chemin),
+    key: ValueKey(chemin),
+    fit: BoxFit.cover,
+    cacheWidth: largeur,
+    gaplessPlayback: true,
+    errorBuilder: (_, __, ___) => erreur,
+  );
+}
 
 class MonEspaceScreen extends StatefulWidget {
   const MonEspaceScreen({super.key});
@@ -28,8 +55,16 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   @override
   void initState() {
     super.initState();
+    // Affichage immédiat de la dernière liste connue, rafraîchie ensuite en arrière-plan
+    if (_derniereListe.isNotEmpty) {
+      userStructures = List.of(_derniereListe);
+      isBackendAccessible = true;
+    }
     _checkNetworkAndLoad();
   }
+
+  /// Dernière liste reçue du serveur (gardée pendant la session de l'app).
+  static List<dynamic> _derniereListe = [];
 
   /// Déclenche la synchronisation globale complète (Queue + Profil + Tables connexes)
   Future<void> _triggerFullSync() async {
@@ -50,9 +85,11 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
 
   Future<void> _checkNetworkAndLoad() async {
     if (!mounted) return;
+    final dejaAffiche = userStructures.isNotEmpty;
     setState(() {
-      isLoading = true;
-      isCheckingNetwork = true;
+      // Pas d'écran de chargement si une liste est déjà affichée
+      isLoading = !dejaAffiche;
+      isCheckingNetwork = !dejaAffiche;
     });
 
     try {
@@ -83,12 +120,12 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       final prefs = await SharedPreferences.getInstance();
       final String? userId = prefs.getString('userId');
       if (userId != null) {
-        List<dynamic> result =
-        await _structureService.getStructuresByUser(userId);
+        List<dynamic> result = await _structureService.getStructuresByUser(userId);
         if (mounted) {
           setState(() {
             userStructures = result;
           });
+          _derniereListe = List.of(result);
         }
       }
     } catch (e) {
@@ -98,14 +135,12 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
 
   Future<void> _navigateToAdmin(dynamic s) async {
     final prefs = await SharedPreferences.getInstance();
-    final String id =
-    (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
+    final String id = (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
     final String nom = s['nomStructure'] ?? s['nom'] ?? 'Structure';
 
     await prefs.setString('selected_structure_id', id);
     await prefs.setString('selected_structure_name', nom);
-    await prefs.setString(
-        'codeStructure', s['codeStructure'] ?? s['code'] ?? '');
+    await prefs.setString('codeStructure', s['codeStructure'] ?? s['code'] ?? '');
     await prefs.reload();
 
     if (!mounted) return;
@@ -134,20 +169,22 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     if (item == null) return '';
     if (item is Map) {
       return (item['nom_type'] ??
-          item['nom_ville'] ??
-          item['nomType'] ??
-          item['nomVille'] ??
-          item['libelle'] ??
-          item['nom'] ??
-          item['designation'] ??
-          item['name'] ??
-          item['label'] ??
-          '')
+              item['nom_ville'] ??
+              item['nomType'] ??
+              item['nomVille'] ??
+              item['libelle'] ??
+              item['nom'] ??
+              item['designation'] ??
+              item['name'] ??
+              item['label'] ??
+              '')
           .toString()
           .trim();
     }
     return item.toString().trim();
   }
+
+  String? _ancienneUrl;
 
   Future<bool> _submitStructureUpdate({
     required String id,
@@ -160,6 +197,11 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
         updatedStructure,
         imageFile: imageFile,
       );
+      // Nouvelle photo : retirer l'ancienne du cache pour ne pas la réafficher
+      final ancienne = _ancienneUrl;
+      if (success && imageFile != null && ancienne != null && ancienne.startsWith('http')) {
+        await CachedNetworkImage.evictFromCache(ancienne);
+      }
       return success;
     } catch (_) {
       return false;
@@ -167,14 +209,13 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   }
 
   Future<void> _showEditDialog(dynamic s) async {
-    final String id =
-    (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
+    final String id = (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
 
     showDialog(
       context: context,
       barrierDismissible: false,
       builder: (_) => const Center(
-        child: CircularProgressIndicator(color: Color(0xFFFF9800)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       ),
     );
 
@@ -194,17 +235,9 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       if (mounted) Navigator.pop(context);
     }
 
-    List<String> typesList = rawTypes
-        .map((e) => _parseLabel(e))
-        .where((e) => e.isNotEmpty)
-        .toSet()
-        .toList();
+    List<String> typesList = rawTypes.map((e) => _parseLabel(e)).where((e) => e.isNotEmpty).toSet().toList();
 
-    List<String> villesList = rawVilles
-        .map((e) => _parseLabel(e))
-        .where((e) => e.isNotEmpty)
-        .toSet()
-        .toList();
+    List<String> villesList = rawVilles.map((e) => _parseLabel(e)).where((e) => e.isNotEmpty).toSet().toList();
 
     String extraireValeur(List<String> cles) {
       for (String cle in cles) {
@@ -215,61 +248,34 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       return '';
     }
 
-    final String nomParDefaut =
-    extraireValeur(['nomStructure', 'nom', 'nom_structure']);
-    final String typeParDefaut = extraireValeur(
-        ['typeStructure', 'nom_type', 'nomType', 'type', 'type_structure']);
-    final String descParDefaut = extraireValeur(
-        ['descriptionStructure', 'descStructure', 'description', 'desc']);
-    final String villeParDefaut = extraireValeur([
-      'villeStructure',
-      'nom_ville',
-      'nomVille',
-      'ville',
-      'ville_structure'
-    ]);
-    final String cpParDefaut =
-    extraireValeur(['codePoste', 'cp', 'codePostal', 'code_postal']);
-    final String rueParDefaut =
-    extraireValeur(['rueStructure', 'adresseStructure', 'adresse', 'rue']);
-    final String gpsParDefaut = extraireValeur(
-        ['geoLocStructure', 'gps', 'coordonnees', 'gpsStructure']);
+    final String nomParDefaut = extraireValeur(['nomStructure', 'nom', 'nom_structure']);
+    final String typeParDefaut = extraireValeur(['typeStructure', 'nom_type', 'nomType', 'type', 'type_structure']);
+    final String descParDefaut = extraireValeur(['descriptionStructure', 'descStructure', 'description', 'desc']);
+    final String villeParDefaut =
+        extraireValeur(['villeStructure', 'nom_ville', 'nomVille', 'ville', 'ville_structure']);
+    final String cpParDefaut = extraireValeur(['codePoste', 'cp', 'codePostal', 'code_postal']);
+    final String rueParDefaut = extraireValeur(['rueStructure', 'adresseStructure', 'adresse', 'rue']);
+    final String gpsParDefaut = extraireValeur(['geoLocStructure', 'gps', 'coordonnees', 'gpsStructure']);
 
-    String? currentPhotoPath = extraireValeur([
-      'structPhotoUrl',
-      'photoStructure',
-      'photo',
-      'photo_structure',
-      'logo',
-      'image',
-      'photoPath'
-    ]);
+    String? currentPhotoPath =
+        extraireValeur(['structPhotoUrl', 'photoStructure', 'photo', 'photo_structure', 'logo', 'image', 'photoPath']);
     if ((currentPhotoPath?.isEmpty ?? true) || currentPhotoPath == "null") {
       currentPhotoPath = null;
     }
 
-    final TextEditingController nomController =
-    TextEditingController(text: nomParDefaut);
-    final TextEditingController descController =
-    TextEditingController(text: descParDefaut);
-    final TextEditingController cpController =
-    TextEditingController(text: cpParDefaut);
-    final TextEditingController rueController =
-    TextEditingController(text: rueParDefaut);
-    final TextEditingController gpsController =
-    TextEditingController(text: gpsParDefaut);
+    final TextEditingController nomController = TextEditingController(text: nomParDefaut);
+    final TextEditingController descController = TextEditingController(text: descParDefaut);
+    final TextEditingController cpController = TextEditingController(text: cpParDefaut);
+    final TextEditingController rueController = TextEditingController(text: rueParDefaut);
+    final TextEditingController gpsController = TextEditingController(text: gpsParDefaut);
 
     String? selectedType = typeParDefaut.isNotEmpty ? typeParDefaut : null;
     String? selectedVille = villeParDefaut.isNotEmpty ? villeParDefaut : null;
 
-    if (selectedType != null &&
-        selectedType.isNotEmpty &&
-        !typesList.contains(selectedType)) {
+    if (selectedType != null && selectedType.isNotEmpty && !typesList.contains(selectedType)) {
       typesList.add(selectedType);
     }
-    if (selectedVille != null &&
-        selectedVille.isNotEmpty &&
-        !villesList.contains(selectedVille)) {
+    if (selectedVille != null && selectedVille.isNotEmpty && !villesList.contains(selectedVille)) {
       villesList.add(selectedVille);
     }
 
@@ -308,61 +314,30 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                       height: 140,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
+                        color: AppColors.background,
                         borderRadius: BorderRadius.circular(16),
-                        border:
-                        Border.all(color: Colors.grey.shade300, width: 1.5),
+                        border: Border.all(color: AppColors.border, width: 1.5),
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(15),
                         child: selectedNewImage != null
                             ? Image.file(
-                          selectedNewImage!,
-                          key: ValueKey(selectedNewImage!.path +
-                              DateTime.now().toString()),
-                          fit: BoxFit.cover,
-                        )
-                            : (currentPhotoPath != null &&
-                            currentPhotoPath!.isNotEmpty)
-                            ? (currentPhotoPath!.startsWith('http')
-                            ? Image.network(
-                          "$currentPhotoPath?t=${DateTime.now().millisecondsSinceEpoch}",
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                          const Icon(Icons.broken_image,
-                              size: 40, color: Colors.grey),
-                        )
-                            : (File(currentPhotoPath!).existsSync()
-                            ? Image.file(
-                          File(currentPhotoPath!),
-                          key: ValueKey(currentPhotoPath! +
-                              (File(currentPhotoPath!)
-                                  .existsSync()
-                                  ? File(currentPhotoPath!)
-                                  .lastModifiedSync()
-                                  .toString()
-                                  : '')),
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                          const Icon(
-                              Icons.image_not_supported,
-                              color: Colors.grey),
-                        )
-                            : const Icon(Icons.image_not_supported,
-                            size: 40, color: Colors.grey)))
-                            : Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
-                            Icon(Icons.add_a_photo_outlined,
-                                size: 36, color: Color(0xFFFF9800)),
-                            SizedBox(height: 6),
-                            Text("Ajouter une photo",
-                                style: TextStyle(
-                                    color: Colors.grey,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 13)),
-                          ],
-                        ),
+                                selectedNewImage!,
+                                key: ValueKey(selectedNewImage!.path + DateTime.now().toString()),
+                                fit: BoxFit.cover,
+                              )
+                            : (currentPhotoPath != null && currentPhotoPath!.isNotEmpty)
+                                ? _photoBusiness(context, currentPhotoPath!)
+                                : Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: const [
+                                      Icon(Icons.add_a_photo_outlined, size: 36, color: AppColors.primary),
+                                      SizedBox(height: 6),
+                                      Text("Ajouter une photo",
+                                          style: TextStyle(
+                                              color: AppColors.muted, fontWeight: FontWeight.w600, fontSize: 13)),
+                                    ],
+                                  ),
                       ),
                     ),
                     Positioned(
@@ -371,17 +346,13 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                       child: Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFF9800),
+                          color: AppColors.primary,
                           shape: BoxShape.circle,
                           boxShadow: [
-                            BoxShadow(
-                                color: Colors.black.withOpacity(0.2),
-                                blurRadius: 4,
-                                offset: const Offset(0, 2))
+                            BoxShadow(color: AppColors.ink.withOpacity(0.2), blurRadius: 4, offset: const Offset(0, 2))
                           ],
                         ),
-                        child: const Icon(Icons.camera_alt,
-                            color: Colors.white, size: 18),
+                        child: const Icon(Icons.camera_alt, color: Colors.white, size: 18),
                       ),
                     )
                   ],
@@ -390,22 +361,17 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
             }
 
             return Dialog(
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               elevation: 0,
               backgroundColor: Colors.transparent,
               child: Container(
                 padding: const EdgeInsets.all(24),
-                constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(context).size.height * 0.85),
+                constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(24),
                   boxShadow: [
-                    BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
-                        blurRadius: 20,
-                        offset: const Offset(0, 10))
+                    BoxShadow(color: AppColors.ink.withOpacity(0.1), blurRadius: 20, offset: const Offset(0, 10))
                   ],
                 ),
                 child: Column(
@@ -416,11 +382,10 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF9800).withOpacity(0.1),
+                            color: AppColors.primary.withOpacity(0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.edit_rounded,
-                              color: Color(0xFFFF9800), size: 24),
+                          child: const Icon(Icons.edit_rounded, color: AppColors.primary, size: 24),
                         ),
                         const SizedBox(width: 14),
                         const Expanded(
@@ -429,22 +394,18 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                             children: [
                               Text(
                                 "Modifier la structure",
-                                style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 18,
-                                    color: Colors.black87),
+                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Colors.black87),
                               ),
                               SizedBox(height: 2),
                               Text(
                                 "Mettez à jour les informations de votre structure",
-                                style:
-                                TextStyle(color: Colors.grey, fontSize: 12),
+                                style: TextStyle(color: AppColors.muted, fontSize: 12),
                               ),
                             ],
                           ),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.close, color: Colors.grey),
+                          icon: const Icon(Icons.close, color: AppColors.muted),
                           onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
@@ -468,24 +429,18 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 controller: nomController,
                                 decoration: InputDecoration(
                                   labelText: "Nom de la structure *",
-                                  prefixIcon: const Icon(
-                                      Icons.storefront_rounded,
-                                      color: Color(0xFFFF9800)),
+                                  prefixIcon: const Icon(Icons.storefront_rounded, color: AppColors.primary),
                                   filled: true,
-                                  fillColor:
-                                  Colors.grey.shade50.withOpacity(0.5),
+                                  fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xFFFF9800), width: 2)),
+                                      borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                 ),
                                 validator: (value) {
                                   if (value == null || value.trim().isEmpty) {
@@ -496,36 +451,28 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                               ),
                               const SizedBox(height: 16),
                               DropdownButtonFormField<String>(
-                                value: typesList.contains(selectedType)
-                                    ? selectedType
-                                    : null,
+                                value: typesList.contains(selectedType) ? selectedType : null,
                                 isExpanded: true,
                                 hint: const Text("Sélectionnez le type"),
                                 decoration: InputDecoration(
                                   labelText: "Type de structure",
-                                  prefixIcon: const Icon(Icons.category_rounded,
-                                      color: Color(0xFFFF9800)),
+                                  prefixIcon: const Icon(Icons.category_rounded, color: AppColors.primary),
                                   filled: true,
-                                  fillColor:
-                                  Colors.grey.shade50.withOpacity(0.5),
+                                  fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xFFFF9800), width: 2)),
+                                      borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                 ),
                                 items: typesList.map((String type) {
                                   return DropdownMenuItem<String>(
                                     value: type,
-                                    child: Text(type,
-                                        overflow: TextOverflow.ellipsis),
+                                    child: Text(type, overflow: TextOverflow.ellipsis),
                                   );
                                 }).toList(),
                                 onChanged: (val) {
@@ -543,24 +490,19 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                   alignLabelWithHint: true,
                                   prefixIcon: const Padding(
                                     padding: EdgeInsets.only(bottom: 40.0),
-                                    child: Icon(Icons.description_rounded,
-                                        color: Color(0xFFFF9800)),
+                                    child: Icon(Icons.description_rounded, color: AppColors.primary),
                                   ),
                                   filled: true,
-                                  fillColor:
-                                  Colors.grey.shade50.withOpacity(0.5),
+                                  fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xFFFF9800), width: 2)),
+                                      borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -569,41 +511,28 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                   Expanded(
                                     flex: 3,
                                     child: DropdownButtonFormField<String>(
-                                      value: villesList.contains(selectedVille)
-                                          ? selectedVille
-                                          : null,
+                                      value: villesList.contains(selectedVille) ? selectedVille : null,
                                       isExpanded: true,
                                       hint: const Text("Ville"),
                                       decoration: InputDecoration(
                                         labelText: "Ville",
-                                        prefixIcon: const Icon(
-                                            Icons.location_city_rounded,
-                                            color: Color(0xFFFF9800)),
+                                        prefixIcon: const Icon(Icons.location_city_rounded, color: AppColors.primary),
                                         filled: true,
-                                        fillColor: Colors.grey.shade50
-                                            .withOpacity(0.5),
+                                        fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                         border: OutlineInputBorder(
-                                            borderRadius:
-                                            BorderRadius.circular(12),
-                                            borderSide: BorderSide(
-                                                color: Colors.grey.shade300)),
+                                            borderRadius: BorderRadius.circular(12),
+                                            borderSide: BorderSide(color: AppColors.border)),
                                         enabledBorder: OutlineInputBorder(
-                                            borderRadius:
-                                            BorderRadius.circular(12),
-                                            borderSide: BorderSide(
-                                                color: Colors.grey.shade300)),
+                                            borderRadius: BorderRadius.circular(12),
+                                            borderSide: BorderSide(color: AppColors.border)),
                                         focusedBorder: OutlineInputBorder(
-                                            borderRadius:
-                                            BorderRadius.circular(12),
-                                            borderSide: const BorderSide(
-                                                color: Color(0xFFFF9800),
-                                                width: 2)),
+                                            borderRadius: BorderRadius.circular(12),
+                                            borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                       ),
                                       items: villesList.map((String ville) {
                                         return DropdownMenuItem<String>(
                                           value: ville,
-                                          child: Text(ville,
-                                              overflow: TextOverflow.ellipsis),
+                                          child: Text(ville, overflow: TextOverflow.ellipsis),
                                         );
                                       }).toList(),
                                       onChanged: (val) {
@@ -621,28 +550,19 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                       keyboardType: TextInputType.text,
                                       decoration: InputDecoration(
                                         labelText: "C. Postal",
-                                        prefixIcon: const Icon(
-                                            Icons.markunread_mailbox_rounded,
-                                            color: Color(0xFFFF9800)),
+                                        prefixIcon:
+                                            const Icon(Icons.markunread_mailbox_rounded, color: AppColors.primary),
                                         filled: true,
-                                        fillColor: Colors.grey.shade50
-                                            .withOpacity(0.5),
+                                        fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                         border: OutlineInputBorder(
-                                            borderRadius:
-                                            BorderRadius.circular(12),
-                                            borderSide: BorderSide(
-                                                color: Colors.grey.shade300)),
+                                            borderRadius: BorderRadius.circular(12),
+                                            borderSide: BorderSide(color: AppColors.border)),
                                         enabledBorder: OutlineInputBorder(
-                                            borderRadius:
-                                            BorderRadius.circular(12),
-                                            borderSide: BorderSide(
-                                                color: Colors.grey.shade300)),
+                                            borderRadius: BorderRadius.circular(12),
+                                            borderSide: BorderSide(color: AppColors.border)),
                                         focusedBorder: OutlineInputBorder(
-                                            borderRadius:
-                                            BorderRadius.circular(12),
-                                            borderSide: const BorderSide(
-                                                color: Color(0xFFFF9800),
-                                                width: 2)),
+                                            borderRadius: BorderRadius.circular(12),
+                                            borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                       ),
                                     ),
                                   ),
@@ -653,23 +573,18 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 controller: rueController,
                                 decoration: InputDecoration(
                                   labelText: "Rue / Adresse",
-                                  prefixIcon: const Icon(Icons.map_rounded,
-                                      color: Color(0xFFFF9800)),
+                                  prefixIcon: const Icon(Icons.map_rounded, color: AppColors.primary),
                                   filled: true,
-                                  fillColor:
-                                  Colors.grey.shade50.withOpacity(0.5),
+                                  fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xFFFF9800), width: 2)),
+                                      borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -677,27 +592,19 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 controller: gpsController,
                                 decoration: InputDecoration(
                                   labelText: "GPS / Géolocalisation",
-                                  prefixIcon: const Icon(
-                                      Icons.gps_fixed_rounded,
-                                      color: Color(0xFFFF9800)),
-                                  suffixIcon: const Icon(
-                                      Icons.my_location_rounded,
-                                      color: Colors.grey),
+                                  prefixIcon: const Icon(Icons.gps_fixed_rounded, color: AppColors.primary),
+                                  suffixIcon: const Icon(Icons.my_location_rounded, color: AppColors.muted),
                                   filled: true,
-                                  fillColor:
-                                  Colors.grey.shade50.withOpacity(0.5),
+                                  fillColor: AppColors.surfaceAlt.withOpacity(0.5),
                                   border: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: BorderSide(
-                                          color: Colors.grey.shade300)),
+                                      borderSide: BorderSide(color: AppColors.border)),
                                   focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(12),
-                                      borderSide: const BorderSide(
-                                          color: Color(0xFFFF9800), width: 2)),
+                                      borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                 ),
                               ),
                             ],
@@ -712,25 +619,21 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                           child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
-                              side: BorderSide(color: Colors.grey.shade300),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                              side: BorderSide(color: AppColors.border),
                             ),
                             onPressed: () => Navigator.pop(ctx),
                             child: const Text("Annuler",
-                                style: TextStyle(
-                                    color: Colors.grey,
-                                    fontWeight: FontWeight.bold)),
+                                style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.bold)),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF9800),
+                              backgroundColor: AppColors.primary,
                               padding: const EdgeInsets.symmetric(vertical: 14),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                               elevation: 0,
                             ),
                             onPressed: () async {
@@ -740,31 +643,22 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 context: context,
                                 barrierDismissible: false,
                                 builder: (_) => const Center(
-                                  child: CircularProgressIndicator(
-                                      color: Color(0xFFFF9800)),
+                                  child: CircularProgressIndicator(color: AppColors.primary),
                                 ),
                               );
 
-                              Map<String, dynamic> updatedStructure =
-                              Map<String, dynamic>.from(s);
-                              updatedStructure['nomStructure'] =
-                                  nomController.text.trim();
-                              updatedStructure['typeStructure'] =
-                                  selectedType ?? '';
-                              updatedStructure['descriptionStructure'] =
-                                  descController.text.trim();
-                              updatedStructure['villeStructure'] =
-                                  selectedVille ?? '';
-                              updatedStructure['codePoste'] =
-                                  cpController.text.trim();
-                              updatedStructure['rueStructure'] =
-                                  rueController.text.trim();
-                              updatedStructure['geoLocStructure'] =
-                                  gpsController.text.trim();
+                              Map<String, dynamic> updatedStructure = Map<String, dynamic>.from(s);
+                              updatedStructure['nomStructure'] = nomController.text.trim();
+                              updatedStructure['typeStructure'] = selectedType ?? '';
+                              updatedStructure['descriptionStructure'] = descController.text.trim();
+                              updatedStructure['villeStructure'] = selectedVille ?? '';
+                              updatedStructure['codePoste'] = cpController.text.trim();
+                              updatedStructure['rueStructure'] = rueController.text.trim();
+                              updatedStructure['geoLocStructure'] = gpsController.text.trim();
 
+                              _ancienneUrl = s['structPhotoUrl']?.toString();
                               if (selectedNewImage != null) {
-                                updatedStructure['structPhotoUrl'] =
-                                    selectedNewImage!.path;
+                                updatedStructure['structPhotoUrl'] = selectedNewImage!.path;
                               }
 
                               bool success = await _submitStructureUpdate(
@@ -780,9 +674,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
 
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
-                                      content: Text(
-                                          "Structure mise à jour ! Synchronisation en cours..."),
-                                      backgroundColor: Colors.green,
+                                      content: Text("Structure mise à jour ! Synchronisation en cours..."),
+                                      backgroundColor: AppColors.success,
                                     ),
                                   );
 
@@ -794,16 +687,14 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
                                       content: Text("Échec de la mise à jour"),
-                                      backgroundColor: Colors.red,
+                                      backgroundColor: AppColors.danger,
                                     ),
                                   );
                                 }
                               }
                             },
                             child: const Text("Enregistrer",
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold)),
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                           ),
                         ),
                       ],
@@ -819,8 +710,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   }
 
   Future<void> _handleMenuAction(String value, dynamic s) async {
-    final String id =
-    (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
+    final String id = (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
 
     if (value == 'edit') {
       await _showEditDialog(s);
@@ -834,17 +724,12 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text("${targetStatus ? 'Activer' : 'Désactiver'} la structure"),
-          content: Text(
-              "Êtes-vous sûr de vouloir ${targetStatus ? 'activer' : 'désactiver'} cette structure ?"),
+          content: Text("Êtes-vous sûr de vouloir ${targetStatus ? 'activer' : 'désactiver'} cette structure ?"),
           actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text("Annuler")),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("Annuler")),
             TextButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: Text("Confirmer",
-                    style: TextStyle(
-                        color: targetStatus ? Colors.green : Colors.red))),
+                child: Text("Confirmer", style: TextStyle(color: targetStatus ? AppColors.success : AppColors.danger))),
           ],
         ),
       );
@@ -862,14 +747,13 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
               content: Text("Statut mis à jour et synchronisé avec succès"),
-              backgroundColor: Colors.green,
+              backgroundColor: AppColors.success,
             ));
           }
         } catch (e) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text("Erreur lors de la mise à jour : $e"),
-                backgroundColor: Colors.red));
+            ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text("Erreur lors de la mise à jour : $e"), backgroundColor: AppColors.danger));
           }
         } finally {
           if (mounted) setState(() => isLoading = false);
@@ -889,13 +773,13 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.orange.shade50,
+                color: AppColors.primarySoft,
                 shape: BoxShape.circle,
               ),
               child: const Icon(
                 Icons.wifi_off_rounded,
                 size: 64,
-                color: Color(0xFFFF9800),
+                color: AppColors.primary,
               ),
             ),
             const SizedBox(height: 24),
@@ -904,7 +788,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
+                color: AppColors.ink,
               ),
             ),
             const SizedBox(height: 12),
@@ -912,7 +796,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
               "L'accès à « Mon Espace » et la gestion des structures nécessitent une connexion internet active.",
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Color(0xFF64748B),
+                color: AppColors.muted,
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -920,9 +804,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
             const SizedBox(height: 28),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
-                padding:
-                const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                backgroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -947,24 +830,23 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey.shade100,
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
         centerTitle: true,
-        iconTheme: const IconThemeData(color: Color(0xFF1E293B)),
+        iconTheme: const IconThemeData(color: AppColors.ink),
         title: const Text(
           "Mon Espace",
           style: TextStyle(
-            color: Color(0xFF1E293B),
+            color: AppColors.ink,
             fontWeight: FontWeight.bold,
             letterSpacing: 0.3,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded,
-                color: Color(0xFF1E293B), size: 24),
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.ink, size: 24),
             onPressed: () async {
               await _triggerFullSync();
               _checkNetworkAndLoad();
@@ -972,209 +854,161 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
           ),
         ],
       ),
-
       floatingActionButton: FloatingActionButton.extended(
         onPressed: !isBackendAccessible
             ? null
             : () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const SubscriptionScreen(
-                // 💡 CORRECTION : On ne passe plus structureId: ''
-                // Il sera 'null' par défaut, ce qui déclenchera correctement le choix d'un plan pour une nouvelle structure.
-              ),
-            ),
-          );
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const SubscriptionScreen(
+                        // 💡 CORRECTION : On ne passe plus structureId: ''
+                        // Il sera 'null' par défaut, ce qui déclenchera correctement le choix d'un plan pour une nouvelle structure.
+                        ),
+                  ),
+                );
 
-          // Lancement de la synchronisation globale après retour
-          await _triggerFullSync();
-          _checkNetworkAndLoad();
-        },
-        backgroundColor:
-        !isBackendAccessible ? Colors.grey : const Color(0xFFFF9800),
+                // Lancement de la synchronisation globale après retour
+                await _triggerFullSync();
+                _checkNetworkAndLoad();
+              },
+        backgroundColor: !isBackendAccessible ? AppColors.muted : AppColors.primary,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text("Ajouter une structure",
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text("Ajouter une structure", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
-
       body: isLoading
-          ? const Center(
-          child: CircularProgressIndicator(color: Color(0xFFFF9800)))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : (!isBackendAccessible)
-          ? _buildOfflineView()
-          : userStructures.isEmpty
-          ? Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 40),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    shape: BoxShape.circle),
-                child: Icon(Icons.storefront_outlined,
-                    size: 64, color: Colors.grey.shade400),
-              ),
-              const SizedBox(height: 24),
-              const Text("Aucune structure enregistrée",
-                  style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF1E293B))),
-            ],
-          ),
-        ),
-      )
-          : ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-        itemCount: userStructures.length,
-        itemBuilder: (context, index) {
-          final s = userStructures[index];
-          return _buildProCard(s);
-        },
-      ),
+              ? _buildOfflineView()
+              : userStructures.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 40),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(20),
+                              decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
+                              child: Icon(Icons.storefront_outlined, size: 64, color: AppColors.subtle),
+                            ),
+                            const SizedBox(height: 24),
+                            const Text("Aucune structure enregistrée",
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.ink)),
+                          ],
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+                      itemCount: userStructures.length,
+                      itemBuilder: (context, index) {
+                        final s = userStructures[index];
+                        return _buildProCard(s);
+                      },
+                    ),
     );
   }
 
+  Widget _pastille(String texte, Color fond, Color couleur) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(20)),
+        child: Text(texte, style: TextStyle(color: couleur, fontSize: 11, fontWeight: FontWeight.w700)),
+      );
+
   Widget _buildProCard(Map<String, dynamic> s) {
-    final String id =
-    (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
+    final String id = (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
     final String nom = s['nomStructure'] ?? s['nom'] ?? 'Structure sans nom';
-    final String type =
-    _parseLabel(s['typeStructure'] ?? s['nomType'] ?? s['type']);
-    final String ville =
-    _parseLabel(s['villeStructure'] ?? s['nomVille'] ?? s['ville']);
-    final String? photoPath = _parseLabel(s['structPhotoUrl'] ??
-        s['photoStructure'] ??
-        s['photo'] ??
-        s['logo'] ??
-        s['image']);
+    final String type = _parseLabel(s['typeStructure'] ?? s['nomType'] ?? s['type']);
+    final String ville = _parseLabel(s['villeStructure'] ?? s['nomVille'] ?? s['ville']);
+    final String? photoPath =
+        _parseLabel(s['structPhotoUrl'] ?? s['photoStructure'] ?? s['photo'] ?? s['logo'] ?? s['image']);
     final bool expired = _isExpired(s);
-    final bool active =
-        s['isActive'] == true || s['isActive'] == 1 || s['active'] == true;
+    final bool active = s['isActive'] == true || s['isActive'] == 1 || s['active'] == true;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(AppSpace.radius),
+        border: Border.all(color: AppColors.border),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(AppSpace.radius),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              children: [
-                Container(
-                  height: 150,
-                  width: double.infinity,
-                  color: Colors.grey.shade200,
-                  child: (photoPath != null && photoPath.isNotEmpty)
-                      ? (photoPath.startsWith('http')
-                      ? Image.network(
-                    "$photoPath?t=${DateTime.now().millisecondsSinceEpoch}",
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(
-                        Icons.broken_image,
-                        size: 50,
-                        color: Colors.grey),
-                  )
-                      : (File(photoPath).existsSync()
-                      ? Image.file(
-                    File(photoPath),
-                    key: ValueKey(photoPath +
-                        File(photoPath)
-                            .lastModifiedSync()
-                            .toString()),
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => const Icon(
-                        Icons.image_not_supported,
-                        size: 50,
-                        color: Colors.grey),
-                  )
-                      : const Center(
-                      child: Icon(Icons.image_not_supported,
-                          size: 50, color: Colors.grey))))
-                      : const Center(
-                    child: Icon(Icons.storefront_rounded,
-                        size: 50, color: Color(0xFFFF9800)),
+            if (photoPath != null && photoPath.isNotEmpty)
+              Stack(
+                children: [
+                  Container(
+                    height: 150,
+                    width: double.infinity,
+                    color: AppColors.border,
+                    child: (photoPath != null && photoPath.isNotEmpty)
+                        ? _photoBusiness(context, photoPath, iconeTaille: 50)
+                        : const Center(
+                            child: Icon(Icons.storefront_rounded, size: 50, color: AppColors.primary),
+                          ),
                   ),
-                ),
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: Container(
-                    padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      type.isNotEmpty ? type : "Non défini",
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.ink.withOpacity(0.6),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        type.isNotEmpty ? type : "Non défini",
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
-                ),
-                Positioned(
-                  top: 12,
-                  left: 12,
-                  child: Container(
-                    padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? Colors.green.withOpacity(0.8)
-                          : Colors.red.withOpacity(0.8),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      active ? 'Actif' : 'Inactif',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold),
+                  Positioned(
+                    top: 12,
+                    left: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: active ? AppColors.success.withOpacity(0.8) : AppColors.danger.withOpacity(0.8),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        active ? 'Actif' : 'Inactif',
+                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (photoPath == null || photoPath.isEmpty) ...[
+                    Row(children: [
+                      _pastille(active ? 'Actif' : 'Inactif', active ? AppColors.successSoft : AppColors.dangerSoft,
+                          active ? AppColors.success : AppColors.danger),
+                      const SizedBox(width: 6),
+                      if (type.isNotEmpty) _pastille(type, AppColors.surfaceAlt, AppColors.inkSoft),
+                    ]),
+                    const SizedBox(height: 10),
+                  ],
                   Text(
                     nom,
-                    style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
                   ),
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_rounded,
-                          size: 16, color: Color(0xFFFF9800)),
+                      const Icon(Icons.location_on_rounded, size: 16, color: AppColors.primary),
                       const SizedBox(width: 4),
                       Text(
                         ville.isNotEmpty ? ville : "Ville non définie",
-                        style: TextStyle(
-                            color: Colors.grey.shade600, fontSize: 13),
+                        style: TextStyle(color: AppColors.muted, fontSize: 13),
                       ),
                     ],
                   ),
@@ -1183,22 +1017,18 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: Colors.red.shade50,
+                        color: AppColors.dangerSoft,
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red.shade200),
+                        border: Border.all(color: AppColors.danger),
                       ),
                       child: Row(
                         children: const [
-                          Icon(Icons.warning_amber_rounded,
-                              color: Colors.red, size: 18),
+                          Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 18),
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               "Abonnement expiré. Renouvelez pour accéder.",
-                              style: TextStyle(
-                                  color: Colors.red,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600),
+                              style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ],
@@ -1211,16 +1041,12 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                     children: [
                       TextButton.icon(
                         style: TextButton.styleFrom(
-                          foregroundColor:
-                          expired ? Colors.orange : Colors.green,
+                          foregroundColor: expired ? AppColors.primary : AppColors.success,
                         ),
                         onPressed: () async {
-                          final dynamic rawPriority = s['priorite'] ??
-                              s['priority'] ??
-                              s['planPriorite'];
-                          final int? currentPriority = rawPriority != null
-                              ? int.tryParse(rawPriority.toString())
-                              : null;
+                          final dynamic rawPriority = s['priorite'] ?? s['priority'] ?? s['planPriorite'];
+                          final int? currentPriority =
+                              rawPriority != null ? int.tryParse(rawPriority.toString()) : null;
 
                           // 1. Ouvrir l'écran de sélection de plan et récupérer le plan choisi
                           final SubscriptionPlan? selectedPlan = await Navigator.push<SubscriptionPlan>(
@@ -1239,7 +1065,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                               context: context,
                               barrierDismissible: false,
                               builder: (_) => const Center(
-                                child: CircularProgressIndicator(color: Color(0xFFFF9800)),
+                                child: CircularProgressIndicator(color: AppColors.primary),
                               ),
                             );
 
@@ -1253,7 +1079,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
                                     content: Text("Abonnement renouvelé avec succès !"),
-                                    backgroundColor: Colors.green,
+                                    backgroundColor: AppColors.success,
                                   ),
                                 );
                               }
@@ -1263,7 +1089,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text("Erreur lors du renouvellement : $e"),
-                                    backgroundColor: Colors.red,
+                                    backgroundColor: AppColors.danger,
                                   ),
                                 );
                               }
@@ -1274,8 +1100,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                           await _triggerFullSync();
                           _checkNetworkAndLoad();
                         },
-                        icon: const Icon(Icons.card_membership_rounded,
-                            size: 18),
+                        icon: const Icon(Icons.card_membership_rounded, size: 18),
                         label: Text(
                           expired ? "Renouveler" : "Abonnement",
                           style: const TextStyle(fontWeight: FontWeight.bold),
@@ -1290,8 +1115,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 value: 'edit',
                                 child: Row(
                                   children: [
-                                    Icon(Icons.edit_rounded,
-                                        color: Color(0xFFFF9800), size: 18),
+                                    Icon(Icons.edit_rounded, color: AppColors.primary, size: 18),
                                     SizedBox(width: 8),
                                     Text("Modifier"),
                                   ],
@@ -1302,10 +1126,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 child: Row(
                                   children: [
                                     Icon(
-                                      active
-                                          ? Icons.block_rounded
-                                          : Icons.check_circle_rounded,
-                                      color: active ? Colors.red : Colors.green,
+                                      active ? Icons.block_rounded : Icons.check_circle_rounded,
+                                      color: active ? AppColors.danger : AppColors.success,
                                       size: 18,
                                     ),
                                     const SizedBox(width: 8),
@@ -1314,25 +1136,18 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 ),
                               ),
                             ],
-                            icon: const Icon(Icons.more_vert_rounded,
-                                color: Colors.grey),
+                            icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
                           ),
                           const SizedBox(width: 8),
                           ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: expired
-                                  ? Colors.grey
-                                  : const Color(0xFFFF9800),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10)),
+                              backgroundColor: expired ? AppColors.muted : AppColors.primary,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                               elevation: 0,
                             ),
-                            onPressed:
-                            expired ? null : () => _navigateToAdmin(s),
-                            child: const Text("Gérer",
-                                style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold)),
+                            onPressed: expired ? null : () => _navigateToAdmin(s),
+                            child:
+                                const Text("Gérer", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
                           ),
                         ],
                       ),

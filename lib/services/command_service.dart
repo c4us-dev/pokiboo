@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'package:pokiboo/services/api_http.dart' as http;
 import 'package:flutter/foundation.dart';
 import '../utils/constants.dart';
 import '../models/command_request.dart';

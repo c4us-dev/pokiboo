@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/screens/user_list_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'stock_alert_screen.dart';
@@ -8,6 +9,7 @@ import '../models/structure_model.dart';
 import 'dashboard_screen.dart';
 import 'mini_dashboard_screen.dart';
 import 'add_category_screen.dart';
+import 'payment_modes_screen.dart';
 
 class StructureAdminScreen extends StatefulWidget {
   final String structureId;
@@ -64,22 +66,22 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
     final bool isSubValid = _structureData?.isSubscriptionValid ?? true;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF9F7F2),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
           widget.structureName,
-          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black),
+          style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.ink),
         ),
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: AppColors.ink,
         elevation: 0,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1.0),
-          child: Container(color: Colors.grey.withOpacity(0.2), height: 1.0),
+          child: Container(color: AppColors.muted.withOpacity(0.2), height: 1.0),
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: Colors.orange))
+          ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 25),
         child: Column(
@@ -161,6 +163,21 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 ),
               ),
 
+            // 🔹 Modes de paiement acceptés
+            _buildMenuTile(
+              context,
+              icon: Icons.account_balance_wallet_rounded,
+              color: const Color(0xFF0EA5E9),
+              title: "Modes de paiement",
+              subtitle: "Choisir ceux acceptés à la caisse",
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PaymentModesScreen(structureId: widget.structureId, structureName: widget.structureName),
+                ),
+              ),
+            ),
+
             // 🔹 Stock & Inventaire
             if (isSubValid && _structureData?.stockAlerte == true)
               _buildMenuTile(
@@ -218,23 +235,23 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 5))
+          BoxShadow(color: AppColors.ink.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 5))
         ],
       ),
       child: Column(
         children: [
-          const Icon(Icons.admin_panel_settings_rounded, size: 60, color: Color(0xFFFF9800)),
+          const Icon(Icons.admin_panel_settings_rounded, size: 60, color: AppColors.primary),
           const SizedBox(height: 15),
           const Text("Espace Administration", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
           const SizedBox(height: 5),
-          Text("Gérez les opérations de ${widget.structureName}", style: TextStyle(color: Colors.grey[600])),
+          Text("Gérez les opérations de ${widget.structureName}", style: TextStyle(color: AppColors.muted)),
 
           if (_structureData?.planStructure != null) ...[
             const SizedBox(height: 10),
             Chip(
-              avatar: const Icon(Icons.star, size: 16, color: Colors.orange),
+              avatar: const Icon(Icons.star, size: 16, color: AppColors.primary),
               label: Text("Plan ${_structureData!.planStructure}"),
-              backgroundColor: Colors.orange.shade50,
+              backgroundColor: AppColors.primarySoft,
             ),
           ]
         ],
@@ -256,7 +273,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(15),
-        border: Border.all(color: Colors.grey.withOpacity(0.1)),
+        border: Border.all(color: AppColors.muted.withOpacity(0.1)),
       ),
       child: ListTile(
         onTap: onTap,
@@ -269,8 +286,8 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
           child: Icon(icon, color: color, size: 28),
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        subtitle: Text(subtitle, style: TextStyle(color: Colors.grey[600], fontSize: 13)),
-        trailing: Icon(Icons.arrow_forward_ios_rounded, size: 16, color: Colors.grey[400]),
+        subtitle: Text(subtitle, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+        trailing: Icon(Icons.arrow_forward_ios_rounded, size: 16, color: AppColors.subtle),
       ),
     );
   }
@@ -328,7 +345,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
             TextButton(onPressed: () => Navigator.pop(context), child: const Text("Annuler")),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF9800),
+                backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -348,7 +365,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                   if (success && context.mounted) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Dépense enregistrée !"), backgroundColor: Colors.green),
+                      const SnackBar(content: Text("Dépense enregistrée !"), backgroundColor: AppColors.success),
                     );
                   }
                 }

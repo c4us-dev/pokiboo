@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/cat_service.dart';
@@ -93,7 +94,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
           isCheckingNetwork = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Erreur de chargement des données"), backgroundColor: Colors.red),
+          const SnackBar(content: Text("Erreur de chargement des données"), backgroundColor: AppColors.danger),
         );
       }
     }
@@ -102,14 +103,14 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: isBackendAccessible ? const Color(0xFFF8FAFC) : Colors.white,
+      backgroundColor: isBackendAccessible ? AppColors.background : Colors.white,
       appBar: AppBar(
         title: Text(
           isBackendAccessible ? 'Catégories ➔ ${widget.structureName}' : '',
           style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.3, fontSize: 16),
         ),
         backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF1E293B),
+        foregroundColor: AppColors.ink,
         elevation: 0,
         centerTitle: false,
         leading: const BackButton(color: Colors.black87),
@@ -135,7 +136,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             ),
           ).then((_) => _checkNetworkAndLoad());
         },
-        backgroundColor: const Color(0xFFFF9800),
+        backgroundColor: AppColors.primary,
         elevation: 4,
         icon: const Icon(Icons.settings_rounded, color: Colors.white),
         label: const Text("GÉRER LA BOUTIQUE", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 0.5)),
@@ -155,7 +156,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
     if (isLoading) {
       return const Center(
         key: ValueKey('loading_cats'),
-        child: CircularProgressIndicator(color: Color(0xFFFF9800)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
 
@@ -170,7 +171,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
     return RefreshIndicator(
       key: const ValueKey('content_cats'),
       onRefresh: _checkNetworkAndLoad,
-      color: const Color(0xFFFF9800),
+      color: AppColors.primary,
       child: ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         itemCount: categories.length,
@@ -192,19 +193,19 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             children: [
               Container(
                 padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(color: Colors.red.shade50, shape: BoxShape.circle),
-                child: Icon(Icons.wifi_off_rounded, size: 72, color: Colors.red.shade400),
+                decoration: BoxDecoration(color: AppColors.dangerSoft, shape: BoxShape.circle),
+                child: Icon(Icons.wifi_off_rounded, size: 72, color: AppColors.danger),
               ),
               const SizedBox(height: 32),
               const Text(
                 "Service déconnecté",
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1E293B), letterSpacing: -0.5),
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppColors.ink, letterSpacing: -0.5),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 12),
               const Text(
                 "La gestion des catégories requiert une connexion en direct avec le serveur. Vérifiez votre réseau ou réessayez.",
-                style: TextStyle(fontSize: 14, color: Color(0xFF64748B), height: 1.5),
+                style: TextStyle(fontSize: 14, color: AppColors.muted, height: 1.5),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 40),
@@ -214,8 +215,8 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                 child: ElevatedButton(
                   onPressed: isCheckingNetwork ? null : _checkNetworkAndLoad,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFFF9800),
-                    disabledBackgroundColor: Colors.orange.shade300,
+                    backgroundColor: AppColors.primary,
+                    disabledBackgroundColor: AppColors.primary,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     elevation: 0,
                   ),
@@ -253,8 +254,8 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
         decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(16),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
-            border: Border.all(color: isActive ? Colors.transparent : Colors.grey.shade200, width: 1)
+            boxShadow: [BoxShadow(color: AppColors.ink.withOpacity(0.02), blurRadius: 10, offset: const Offset(0, 4))],
+            border: Border.all(color: isActive ? Colors.transparent : AppColors.border, width: 1)
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -263,7 +264,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             leading: _buildCategoryImage(imageUrl),
             title: Text(
               cat['nameCat'] ?? 'Sans nom',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Color(0xFF1E293B)),
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.ink),
             ),
             subtitle: Padding(
               padding: const EdgeInsets.only(top: 4.0),
@@ -271,7 +272,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                 cat['description'] ?? 'Pas de description',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFF64748B), fontSize: 13),
+                style: const TextStyle(color: AppColors.muted, fontSize: 13),
               ),
             ),
             onTap: () {
@@ -286,7 +287,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
               );
             },
             trailing: PopupMenuButton<String>(
-              icon: const Icon(Icons.more_vert_rounded, color: Color(0xFFFF9800)),
+              icon: const Icon(Icons.more_vert_rounded, color: AppColors.primary),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               onSelected: (value) {
                 if (value == 'toggle') {
@@ -300,7 +301,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                   value: 'toggle',
                   child: Row(children: [
                     Icon(isActive ? Icons.block_rounded : Icons.check_circle_rounded,
-                        size: 18, color: isActive ? Colors.red : Colors.green),
+                        size: 18, color: isActive ? AppColors.danger : AppColors.success),
                     const SizedBox(width: 8),
                     Text(isActive ? "Désactiver" : "Activer"),
                   ]),
@@ -308,7 +309,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                 const PopupMenuItem(
                   value: 'edit',
                   child: Row(children: [
-                    Icon(Icons.edit_rounded, color: Colors.blue, size: 18),
+                    Icon(Icons.edit_rounded, color: AppColors.info, size: 18),
                     const SizedBox(width: 8),
                     Text("Modifier"),
                   ]),
@@ -362,7 +363,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                           child: Wrap(
                             children: [
                               ListTile(
-                                leading: const Icon(Icons.photo_library_rounded, color: Color(0xFFFF9800)),
+                                leading: const Icon(Icons.photo_library_rounded, color: AppColors.primary),
                                 title: const Text("Galerie"),
                                 onTap: () {
                                   Navigator.pop(context);
@@ -370,7 +371,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                                 },
                               ),
                               ListTile(
-                                leading: const Icon(Icons.camera_alt_rounded, color: Color(0xFFFF9800)),
+                                leading: const Icon(Icons.camera_alt_rounded, color: AppColors.primary),
                                 title: const Text("Appareil photo"),
                                 onTap: () {
                                   Navigator.pop(context);
@@ -389,9 +390,9 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                           width: 100,
                           height: 100,
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFF9800).withOpacity(0.08),
+                            color: AppColors.primary.withOpacity(0.08),
                             borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.orange.shade200, width: 1.5),
+                            border: Border.all(color: AppColors.primary, width: 1.5),
                           ),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(16),
@@ -401,13 +402,13 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                                 cat['categoryPhotoUrl'].toString().isNotEmpty &&
                                 cat['categoryPhotoUrl'].toString().startsWith('http'))
                                 ? Image.network(cat['categoryPhotoUrl'], fit: BoxFit.cover)
-                                : const Icon(Icons.category_rounded, size: 40, color: Color(0xFFFF9800)),
+                                : const Icon(Icons.category_rounded, size: 40, color: AppColors.primary),
                           ),
                         ),
                         Container(
                           padding: const EdgeInsets.all(6),
                           decoration: const BoxDecoration(
-                            color: Color(0xFFFF9800),
+                            color: AppColors.primary,
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(Icons.camera_alt, color: Colors.white, size: 16),
@@ -420,7 +421,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                     controller: nameController,
                     decoration: const InputDecoration(
                       labelText: "Nom",
-                      labelStyle: TextStyle(color: Colors.grey),
+                      labelStyle: TextStyle(color: AppColors.muted),
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -430,7 +431,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                     maxLines: 2,
                     decoration: const InputDecoration(
                       labelText: "Description",
-                      labelStyle: TextStyle(color: Colors.grey),
+                      labelStyle: TextStyle(color: AppColors.muted),
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -440,11 +441,11 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             actions: [
               TextButton(
                 onPressed: isSaving ? null : () => Navigator.pop(context),
-                child: const Text("Annuler", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
+                child: const Text("Annuler", style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.bold)),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF9800),
+                  backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
                 onPressed: isSaving
@@ -463,14 +464,14 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
                     _checkNetworkAndLoad();
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text("✅ Modifié avec succès !"), backgroundColor: Colors.green),
+                        const SnackBar(content: Text("✅ Modifié avec succès !"), backgroundColor: AppColors.success),
                       );
                     }
                   } catch (e) {
                     setDialogState(() => isSaving = false);
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text("Erreur modification : $e"), backgroundColor: Colors.red),
+                        SnackBar(content: Text("Erreur modification : $e"), backgroundColor: AppColors.danger),
                       );
                     }
                   }
@@ -497,7 +498,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
       _checkNetworkAndLoad();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Erreur mise à jour"), backgroundColor: Colors.red));
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Erreur mise à jour"), backgroundColor: AppColors.danger));
       }
     }
   }
@@ -507,7 +508,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        color: const Color(0xFFFF9800).withOpacity(0.08),
+        color: AppColors.primary.withOpacity(0.08),
         borderRadius: BorderRadius.circular(12),
       ),
       child: ClipRRect(
@@ -516,9 +517,9 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             ? Image.network(
           imageUrl,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => const Icon(Icons.category_rounded, color: Color(0xFFFF9800)),
+          errorBuilder: (_, __, ___) => const Icon(Icons.category_rounded, color: AppColors.primary),
         )
-            : const Icon(Icons.category_rounded, color: Color(0xFFFF9800), size: 24),
+            : const Icon(Icons.category_rounded, color: AppColors.primary, size: 24),
       ),
     );
   }
@@ -534,13 +535,13 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
           children: [
             Container(
               padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(color: Colors.grey.shade100, shape: BoxShape.circle),
-              child: Icon(Icons.inventory_2_outlined, size: 60, color: Colors.grey.shade400),
+              decoration: BoxDecoration(color: AppColors.background, shape: BoxShape.circle),
+              child: Icon(Icons.inventory_2_outlined, size: 60, color: AppColors.subtle),
             ),
             const SizedBox(height: 24),
-            const Text("Aucune catégorie trouvée", style: TextStyle(color: Color(0xFF1E293B), fontWeight: FontWeight.bold, fontSize: 16)),
+            const Text("Aucune catégorie trouvée", style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 8),
-            const Text("Ajoutez des catégories depuis l'espace de gestion pour commencer.", textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF64748B), fontSize: 13)),
+            const Text("Ajoutez des catégories depuis l'espace de gestion pour commencer.", textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 13)),
           ],
         ),
       ),

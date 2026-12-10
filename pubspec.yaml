@@ -26,9 +26,11 @@ dependencies:
   connectivity_plus: ^6.0.0
   sqflite: ^2.3.0          # Gestion de la base locale
   path: ^1.9.0
-  mobile_scanner: ^5.1.1
+  mobile_scanner: ^7.1.0
   cached_network_image: ^3.3.1
   bcrypt: ^1.2.0
+  in_app_update: ^4.2.5
+  package_info_plus: ^9.0.1
 
 dev_dependencies:
   flutter_test:
@@ -51,3 +53,18 @@ flutter:
   assets:
     - assets/images/
     - assets/icon/
+
+  # Police Inter (licence SIL OFL, voir assets/fonts/Inter-LICENSE.txt)
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Inter-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
