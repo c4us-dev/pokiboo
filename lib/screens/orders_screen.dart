@@ -10,6 +10,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../services/command_service.dart';
+import '../services/payment_mode_service.dart';
 import '../services/database/database_helper.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -173,8 +174,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final rawAmount = order['totalCredit'] ?? 0;
     final double maxAmount = (rawAmount is num) ? rawAmount.toDouble() : 0.0;
     final TextEditingController amountController = TextEditingController(text: maxAmount.toString());
-    String selectedPaymentMethod = "Espèces";
-    final List<String> methods = ["Espèces", "Mobile Money", "Chèque", "Virement"];
+    // Modes acceptés par le business (dernière liste connue : fonctionne hors connexion)
+    final prefs = await SharedPreferences.getInstance();
+    final modes = PaymentModeService.acceptes(
+        await PaymentModeService().enCache(prefs.getString('selected_structure_id') ?? ''));
+    final List<String> methods = modes.map((m) => m.nom).toList();
+    String selectedPaymentMethod = methods.first;
+    if (!mounted) return;
 
     showDialog(
       context: context,

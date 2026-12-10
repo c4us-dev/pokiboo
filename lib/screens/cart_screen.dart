@@ -11,6 +11,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../providers/cart_provider.dart';
+import '../services/payment_mode_service.dart';
+import '../widgets/payment_logo.dart';
 import '../services/command_service.dart';
 import '../models/command_request.dart';
 import '../models/command_item_request.dart';
@@ -36,11 +38,21 @@ class _CartScreenState extends State<CartScreen> {
   String _currentUserId = "agent_inconnu";
   String _currentUserName = "Agent";
   bool _isLoading = true;
+  List<PaymentMode> _modesPaiement = PaymentModeService.parDefaut;
 
   @override
   void initState() {
     super.initState();
     _loadContextData();
+  }
+
+  /// Modes acceptés par le business : la dernière liste connue tout de suite, puis celle du serveur.
+  Future<void> _chargerModesPaiement(String structureId) async {
+    final service = PaymentModeService();
+    final enCache = await service.enCache(structureId);
+    if (mounted) setState(() => _modesPaiement = enCache);
+    final aJour = await service.depuisServeur(structureId);
+    if (aJour != null && mounted) setState(() => _modesPaiement = aJour);
   }
 
   Future<void> _loadContextData() async {
@@ -53,6 +65,8 @@ class _CartScreenState extends State<CartScreen> {
     if (mounted) {
       Provider.of<CartProvider>(context, listen: false).setStructure(structureId);
     }
+
+    _chargerModesPaiement(structureId);
 
     setState(() {
       _currentStructureId = structureId;
@@ -224,38 +238,43 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _afficherChoixPaiement(BuildContext context, CartProvider cart) {
-    final modes = [
-      {"name": "Orange Money", "icon": Icons.phone_android, "color": AppColors.primary},
-      {"name": "Wave", "icon": Icons.payment, "color": AppColors.info},
-      {"name": "Moov Money", "icon": Icons.sim_card, "color": AppColors.success},
-      {"name": "SANK", "icon": Icons.account_balance_wallet, "color": AppColors.violet},
-      {"name": "Espèces", "icon": Icons.money, "color": AppColors.success},
-    ];
+    final modes = PaymentModeService.acceptes(_modesPaiement);
 
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text("Mode de paiement", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 20),
-            ...modes.map((m) => ListTile(
-              leading: Icon(m["icon"] as IconData, color: m["color"] as Color),
-              title: Text(m["name"] as String),
-              onTap: () {
-                Navigator.pop(ctx);
-                showDialog(
-                  context: context,
-                  builder: (_) => CustomerDialog(
-                    onValidated: (p, n) => _processOrder(context, cart, m["name"] as String, p, n, true),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.8),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text("Mode de paiement", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 16),
+                Flexible(
+                  child: ListView(
+                    shrinkWrap: true,
+                    children: modes.map((m) => ListTile(
+                      leading: PaymentLogo(mode: m, largeur: 44, hauteur: 32),
+                      title: Text(m.nom, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        showDialog(
+                          context: context,
+                          builder: (_) => CustomerDialog(
+                            onValidated: (p, n) => _processOrder(context, cart, m.nom, p, n, true),
+                          ),
+                        );
+                      },
+                    )).toList(),
                   ),
-                );
-              },
-            )),
-          ],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

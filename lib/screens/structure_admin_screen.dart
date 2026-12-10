@@ -9,6 +9,7 @@ import '../models/structure_model.dart';
 import 'dashboard_screen.dart';
 import 'mini_dashboard_screen.dart';
 import 'add_category_screen.dart';
+import 'payment_modes_screen.dart';
 
 class StructureAdminScreen extends StatefulWidget {
   final String structureId;
@@ -161,6 +162,21 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                   ),
                 ),
               ),
+
+            // 🔹 Modes de paiement acceptés
+            _buildMenuTile(
+              context,
+              icon: Icons.account_balance_wallet_rounded,
+              color: const Color(0xFF0EA5E9),
+              title: "Modes de paiement",
+              subtitle: "Choisir ceux acceptés à la caisse",
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PaymentModesScreen(structureId: widget.structureId, structureName: widget.structureName),
+                ),
+              ),
+            ),
 
             // 🔹 Stock & Inventaire
             if (isSubValid && _structureData?.stockAlerte == true)
