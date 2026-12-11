@@ -45,7 +45,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void initState() {
     super.initState();
     if (widget.isFromLogin) {
-      userProfile = "Super admin";
+      userProfile = "Administrateur";
     } else {
       _chargerProfils();
     }
@@ -359,7 +359,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       if (success) {
         if (mounted) {
           if (widget.isFromLogin) {
-            _showSnackBar("SUCCÈS|Compte Super admin configuré avec succès !", AppColors.success);
+            _showSnackBar("SUCCÈS|Compte administrateur configuré avec succès !", AppColors.success);
             Navigator.pop(context);
           } else {
             _showShareOptions(targetPhone, targetName, finalPassword);
@@ -473,7 +473,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: Text(
-          widget.isFromLogin ? "Initialisation Super admin" : "Nouvel Utilisateur",
+          widget.isFromLogin ? "Création de votre compte" : "Nouvel Utilisateur",
           style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 16),
         ),
         backgroundColor: Colors.white,
@@ -605,7 +605,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text("Profil assigné : Super admin", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.ink)),
+                                Text("Profil assigné : Administrateur", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: AppColors.ink)),
                                 Text("Gestionnaire suprême de la plateforme.", style: TextStyle(fontSize: 11, color: AppColors.muted)),
                               ],
                             ),

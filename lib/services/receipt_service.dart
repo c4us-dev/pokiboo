@@ -63,6 +63,7 @@ class ReceiptService {
       child: pw.Divider(thickness: 0.5, color: PdfColors.grey600),
     );
 
+    final points = _nombre(order['pointsAttribues']);
     final paiement = statut == 'PENDING' ? 'À crédit' : (order['paymentMethod'] ?? '').toString();
 
     final pdf = pw.Document();
@@ -112,6 +113,8 @@ class ReceiptService {
           ],
           pw.SizedBox(height: 3),
           if (reglement == null) texte('Paiement : $paiement'),
+          if (points > 0 && statut != 'CANCELLED')
+            texte('Points fidélité gagnés : ${points == points.roundToDouble() ? points.toInt() : points}'),
           if (statut == 'CANCELLED') texte('VENTE ANNULÉE', gras: true),
           pw.SizedBox(height: 8),
           pw.Center(

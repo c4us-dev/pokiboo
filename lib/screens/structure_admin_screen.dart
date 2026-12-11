@@ -1,3 +1,4 @@
+import 'fidelite_screen.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'package:flutter/material.dart';
 import 'package:pokiboo/theme/app_theme.dart';
@@ -218,12 +219,13 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 icon: Icons.card_giftcard_rounded,
                 color: const Color(0xFFD81B60),
                 title: "Fidélité & Récompenses",
-                subtitle: "Gestion des programmes clients",
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text("Module Fidélité bientôt disponible")),
-                  );
-                },
+                subtitle: "Points des clients et ristourne des vendeurs",
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => FideliteScreen(structureId: widget.structureId, structureName: widget.structureName),
+                  ),
+                ),
               ),
           ],
         ),
