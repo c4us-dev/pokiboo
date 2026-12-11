@@ -161,20 +161,18 @@ class StructureService {
           } catch (_) {}
         }
 
-        Map<String, dynamic> cleanData = Map.from(responseData);
-        cleanData.remove('users');
-        cleanData.remove('userStructures');
-
-        final db = await _dbHelper.database;
-        await db.update(
-          'structures',
-          {
-            ...cleanData,
-            'lastUpdated': DateTime.now().toIso8601String(),
-          },
-          where: 'id = ?',
-          whereArgs: [id],
-        );
+        // Le serveur peut renvoyer des champs que la table locale ne connaît pas
+        // (ex. suspendu) : on ne recopie que les colonnes connues.
+        final Map<String, dynamic> local = Map.from(responseData)
+          ..remove('users')
+          ..remove('userStructures');
+        if (localImagePath != null) local['photoPath'] = localImagePath;
+        try {
+          await _dbHelper.updateStructureLocal(id, local);
+        } catch (e) {
+          // Le serveur a bien enregistré : la prochaine synchronisation rattrapera la copie locale.
+          debugPrint("⚠️ Copie locale de la structure non mise à jour : $e");
+        }
         return true;
       } else {
         throw Exception("Erreur serveur (${response.statusCode}) : ${response.body}");

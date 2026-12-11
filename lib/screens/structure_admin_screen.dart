@@ -8,7 +8,7 @@ import '../services/structure_service.dart';
 import '../models/structure_model.dart';
 import 'dashboard_screen.dart';
 import 'mini_dashboard_screen.dart';
-import 'add_category_screen.dart';
+import 'structure_categories_screen.dart';
 import 'payment_modes_screen.dart';
 
 class StructureAdminScreen extends StatefulWidget {
@@ -154,11 +154,14 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 icon: Icons.category_rounded,
                 color: const Color(0xFFFB8C00),
                 title: "Catégories",
-                subtitle: "Gestion des rubriques",
+                subtitle: "Voir, modifier et ajouter vos catégories",
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => AddCategoryScreen(structureId: widget.structureId),
+                    builder: (_) => StructureCategoriesScreen(
+                      structureId: widget.structureId,
+                      structureName: widget.structureName,
+                    ),
                   ),
                 ),
               ),
