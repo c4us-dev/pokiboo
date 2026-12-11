@@ -134,7 +134,9 @@ class _StructuresScreenState extends State<StructuresScreen> {
       ),
       floatingActionButton: canAccessAdmin
           ? FloatingActionButton.extended(
-        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonEspaceScreen())),
+        // Au retour : un business désactivé, réactivé ou créé dans l'espace admin est pris en compte
+        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonEspaceScreen()))
+            .then((_) => fetchStructures()),
         label: const Text("Admin", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, letterSpacing: 0.5)),
         icon: const Icon(Icons.admin_panel_settings_rounded, color: Colors.white),
         backgroundColor: AppColors.primary,

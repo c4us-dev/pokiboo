@@ -1,3 +1,4 @@
+import 'database/database_helper.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:pokiboo/utils/constants.dart';
@@ -169,6 +170,7 @@ class CatService {
     );
 
     if (response.statusCode == 200) {
+      await DatabaseHelper().setActiveLocal('categories', categoryId, isActive);
       return jsonDecode(response.body);
     } else {
       throw Exception('Erreur mise à jour statut: ${response.statusCode}');

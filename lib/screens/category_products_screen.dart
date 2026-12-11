@@ -105,12 +105,18 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   }
 
   Future<void> _toggleProductStatus(dynamic product) async {
-    final bool currentStatus = product['active'] ?? true;
+    final bool currentStatus = estActif(product);
     try {
       await _productService.updateStatus(
         categoryId: product['id'].toString(),
         isActive: !currentStatus,
       );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(currentStatus ? "Produit désactivé : masqué en caisse" : "Produit réactivé : de nouveau en vente"),
+          backgroundColor: currentStatus ? AppColors.ink : AppColors.success,
+        ));
+      }
       _checkNetworkAndLoad();
     } catch (e) {
       if (mounted) {
@@ -576,7 +582,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   }
 
   Widget _buildProductCard(dynamic p) {
-    final bool isActive = p['active'] ?? true;
+    final bool isActive = estActif(p);
 
     return Opacity(
       opacity: isActive ? 1.0 : 0.6,
@@ -600,6 +606,11 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (!isActive) ...[
+                  const SizedBox(height: 4),
+                  const Text("Désactivé · masqué en caisse",
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.danger)),
+                ],
                 const SizedBox(height: 6),
                 Row(
                   children: [

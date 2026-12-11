@@ -397,6 +397,7 @@ class ProductService {
     ).timeout(const Duration(seconds: 5));
 
     if (response.statusCode == 200) {
+      await _dbHelper.setActiveLocal('products', categoryId, isActive);
       return jsonDecode(response.body);
     } else {
       throw Exception('Erreur mise à jour statut: ${response.statusCode}');
