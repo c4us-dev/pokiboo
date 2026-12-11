@@ -1,98 +1,129 @@
-import 'package:pokiboo/utils/format.dart';
+import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pokiboo/utils/format.dart';
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../providers/cart_provider.dart';
+import 'database/database_helper.dart';
 
+/// Reçu d'une vente, au format ticket 80 mm.
+/// Même contenu que le reçu du web (src/ui/Recu.jsx) : en-tête du business, n°, date,
+/// vendeur, client, articles, total, paiement et QR code du numéro de vente.
 class ReceiptService {
-  Future<void> generateAndPrintReceipt({
-    required CartProvider cart,
-    required String customerPhone,
-    required String customerName,
-    required String paymentMethod,
-  }) async {
-    final pdf = pw.Document();
-    final dateStr = DateTime.now().toString().substring(0, 16);
+  static double _nombre(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? 0}') ?? 0.0;
 
-    // Récupération du nom de la structure
+  /// [order] : vente telle que lue par DatabaseHelper.getLocalCommands.
+  /// [reglement] / [modeReglement] : renseignés quand on imprime juste après le règlement d'un crédit.
+  Future<void> imprimer(Map<String, dynamic> order, {double? reglement, String? modeReglement}) async {
     final prefs = await SharedPreferences.getInstance();
-    final String nomBoutique = prefs.getString('selected_structure_name') ?? "MA BOUTIQUE";
+    final structureId = prefs.getString('selected_structure_id') ?? '';
+    String nom = prefs.getString('selected_structure_name') ?? 'Pokiboo';
+    String ville = '';
+    String tel = '';
+    try {
+      final db = await DatabaseHelper().database;
+      final rows = await db.query('structures',
+          columns: ['nomStructure', 'villeStructure', 'phone1Structure'], where: 'id = ?', whereArgs: [structureId], limit: 1);
+      if (rows.isNotEmpty) {
+        nom = (rows.first['nomStructure'] ?? nom).toString();
+        ville = (rows.first['villeStructure'] ?? '').toString();
+        tel = (rows.first['phone1Structure'] ?? '').toString();
+      }
+    } catch (_) {}
 
-    // Données pour le QR Code
-    final String qrData = "CMD-${DateTime.now().millisecondsSinceEpoch}|Client:$customerName|$customerPhone|Total:${cart.totalAmount}";
+    final id = (order['id'] ?? '').toString();
+    final statut = (order['status'] ?? '').toString().toUpperCase();
+    final paye = _nombre(order['totalAmount']);
+    final credit = _nombre(order['totalCredit']);
+    final total = paye + credit;
+    final vendeur = (order['userName'] ?? '').toString().trim();
+    final client = [order['customerName'], order['customerNum']]
+        .map((e) => (e ?? '').toString().trim())
+        .where((e) => e.isNotEmpty && e.toLowerCase() != 'inconnu')
+        .join(' · ');
+    DateTime date;
+    try {
+      date = DateTime.parse(order['orderDate'].toString()).toLocal();
+    } catch (_) {
+      date = DateTime.now();
+    }
+    final List items = (order['items'] as List?) ?? [];
 
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.roll80,
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start, // Correction de l'erreur
-            children: [
-              pw.Center(
-                child: pw.Column(
-                    children: [
-                      pw.Text(nomBoutique.toUpperCase(), style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold)),
-                      pw.SizedBox(height: 5),
-                      pw.Text("RECU DE VENTE", style: pw.TextStyle(fontSize: 10, decoration: pw.TextDecoration.underline)),
-                    ]
-                ),
-              ),
-              pw.SizedBox(height: 10),
-              pw.Text("Date : $dateStr"),
-              pw.Text("Client : ${customerName.toUpperCase()}"),
-              pw.Text("Tél : $customerPhone"),
-              pw.Text("Paiement : $paymentMethod"),
-              pw.Divider(thickness: 1),
+    pw.Widget texte(String t, {bool gras = false, double taille = 9}) =>
+        pw.Text(t, style: pw.TextStyle(fontSize: taille, fontWeight: gras ? pw.FontWeight.bold : pw.FontWeight.normal));
 
-              // Liste des articles
-              pw.Column(
-                children: cart.items.values.map((item) {
-                  return pw.Padding(
-                    padding: const pw.EdgeInsets.symmetric(vertical: 2),
-                    child: pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                      children: [
-                        pw.Expanded(child: pw.Text("${item.name} x${item.quantity}")),
-                        pw.Text("${(item.price * item.quantity).toStringAsFixed(0)} F"),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
+    pw.Widget ligne(String gauche, String droite, {bool gras = false, double taille = 9}) =>
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+          texte(gauche, gras: gras, taille: taille),
+          texte(droite, gras: gras, taille: taille),
+        ]);
 
-              pw.Divider(thickness: 1),
-              pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                children: [
-                  pw.Text("TOTAL", style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
-                  pw.Text(fcfa(cart.totalAmount), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
-                ],
-              ),
-              pw.SizedBox(height: 15),
-
-              // QR Code
-              pw.Center(
-                child: pw.Column(
-                  children: [
-                    pw.BarcodeWidget(
-                      barcode: pw.Barcode.qrCode(),
-                      data: qrData,
-                      width: 70,
-                      height: 70,
-                    ),
-                    pw.SizedBox(height: 5),
-                    pw.Text("Merci de votre fidélité !", style: pw.TextStyle(fontSize: 8, fontStyle: pw.FontStyle.italic)),
-                  ],
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+    final separateur = pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 6),
+      child: pw.Divider(thickness: 0.5, color: PdfColors.grey600),
     );
 
-    // Lancer l'impression
-    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
+    final paiement = statut == 'PENDING' ? 'À crédit' : (order['paymentMethod'] ?? '').toString();
+
+    final pdf = pw.Document();
+    pdf.addPage(pw.Page(
+      pageFormat: PdfPageFormat.roll80,
+      margin: const pw.EdgeInsets.all(12),
+      build: (context) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Center(
+            child: pw.Column(children: [
+              texte(nom, gras: true, taille: 12),
+              if (ville.isNotEmpty) texte(ville),
+              if (tel.isNotEmpty) texte('Tél. $tel'),
+              pw.SizedBox(height: 3),
+              texte('REÇU DE VENTE', gras: true),
+            ]),
+          ),
+          separateur,
+          texte('N° $id'),
+          texte(DateFormat('dd/MM/yyyy HH:mm').format(date)),
+          if (vendeur.isNotEmpty) texte('Vendeur : $vendeur'),
+          if (client.isNotEmpty) texte('Client : $client'),
+          separateur,
+          ...items.map((item) {
+            final q = _nombre(item['quantity']);
+            final pu = _nombre(item['unitPrice']);
+            final qte = q == q.roundToDouble() ? q.toInt().toString() : q.toString();
+            return pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 3),
+              child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                texte((item['productName'] ?? 'Produit').toString()),
+                ligne('$qte × ${fcfa(pu)}', fcfa(q * pu)),
+              ]),
+            );
+          }),
+          separateur,
+          ligne('TOTAL', fcfa(total), gras: true, taille: 11),
+          if (credit > 0 && reglement == null) ...[
+            ligne('Payé', fcfa(paye)),
+            ligne('Reste dû', fcfa(credit), gras: true),
+          ],
+          if (reglement != null) ...[
+            ligne('Déjà payé', fcfa(paye)),
+            ligne('Règlement${modeReglement != null ? ' ($modeReglement)' : ''}', fcfa(reglement)),
+            ligne('Reste dû', fcfa((credit - reglement).clamp(0, double.infinity)), gras: true),
+          ],
+          pw.SizedBox(height: 3),
+          if (reglement == null) texte('Paiement : $paiement'),
+          if (statut == 'CANCELLED') texte('VENTE ANNULÉE', gras: true),
+          pw.SizedBox(height: 8),
+          pw.Center(
+            child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: id, width: 70, height: 70),
+          ),
+          separateur,
+          pw.Center(child: texte('Merci de votre visite !')),
+          pw.Center(child: texte('Pokiboo · Une solution C4US', taille: 7)),
+        ],
+      ),
+    ));
+
+    await Printing.layoutPdf(name: 'Reçu $id', onLayout: (PdfPageFormat format) async => pdf.save());
   }
 }

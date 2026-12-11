@@ -6,11 +6,9 @@ import 'package:pokiboo/services/network_checker.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import '../services/command_service.dart';
 import '../services/payment_mode_service.dart';
+import '../services/receipt_service.dart';
 import '../services/database/database_helper.dart';
 
 class OrdersScreen extends StatefulWidget {
@@ -90,58 +88,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   // --- FONCTIONNALITÉS ---
-  Future<void> _printReceipt(dynamic order, double amount, String method) async {
-    final pdf = pw.Document();
-    final orderId = order['id']?.toString() ?? "N/A";
-    final List<dynamic> items = order['items'] ?? [];
-
-    final String shopName = widget.structureName ?? "POKIBOO";
-
-    pdf.addPage(
-      pw.Page(
-        pageFormat: PdfPageFormat.a6,
-        build: (pw.Context context) {
-          return pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.start,
-            children: [
-              pw.Center(
-                child: pw.Text(
-                  shopName.toUpperCase(),
-                  style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold),
-                ),
-              ),
-              pw.SizedBox(height: 4), // 👈 Retrait de "const" ici
-              pw.Center(child: pw.Text("REÇU DE PAIEMENT", style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.normal))),
-              pw.Divider(),
-              pw.Text("Client : ${order['customerName'] ?? 'Inconnu'}"),
-              pw.Text("Date : ${DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now())}"),
-              pw.Text("Mode : $method"),
-              pw.Divider(),
-              ...items.map((item) {
-                final double unitPrice = (item['unitPrice'] is num) ? item['unitPrice'].toDouble() : double.tryParse(item['unitPrice']?.toString() ?? '0') ?? 0.0;
-                final int quantity = (item['quantity'] is num) ? item['quantity'].toInt() : int.tryParse(item['quantity']?.toString() ?? '1') ?? 1;
-                final double lineTotal = unitPrice * quantity;
-
-                return pw.Row(
-                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                  children: [
-                    pw.Text("${item['productName'] ?? 'Produit'} (x$quantity)"),
-                    pw.Text(fcfa(lineTotal)),
-                  ],
-                );
-              }),
-              pw.Divider(),
-              pw.Text("Total réglé : ${fcfa(amount)}", style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-              pw.SizedBox(height: 10), // 👈 S'assurer qu'il n'y a pas de "const" non plus ici
-              pw.Center(child: pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: orderId, width: 60, height: 60)),
-              pw.Center(child: pw.Text("Merci pour votre confiance", style: pw.TextStyle(fontWeight: pw.FontWeight.bold))),
-            ],
-          );
-        },
-      ),
-    );
-    await Printing.layoutPdf(onLayout: (PdfPageFormat format) async => pdf.save());
-  }
+  /// Reçu commun web / mobile (voir ReceiptService).
+  Future<void> _printReceipt(dynamic order, {double? reglement, String? modeReglement}) =>
+      ReceiptService().imprimer(Map<String, dynamic>.from(order), reglement: reglement, modeReglement: modeReglement);
 
   Future<void> _cancelOrder(dynamic order) async {
     final prefs = await SharedPreferences.getInstance();
@@ -206,7 +155,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 Navigator.pop(context);
                 bool success = await _commandService.settleCredit(order['id'], amount, selectedPaymentMethod);
                 if (success) {
-                  await _printReceipt(order, amount, selectedPaymentMethod);
+                  await _printReceipt(order, reglement: amount, modeReglement: selectedPaymentMethod);
                   await _fetchOrders();
                 }
               }
@@ -463,7 +412,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(onPressed: () => _printReceipt(order, displayAmount, order['paymentMethod'] ?? "Espèces"), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
+              OutlinedButton.icon(onPressed: () => _printReceipt(order), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
               if (status == 'PENDING') FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
               if (status != 'CANCELLED') OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
             ],
