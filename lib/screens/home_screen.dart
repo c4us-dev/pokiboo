@@ -12,6 +12,7 @@ import 'mon_profil_screen.dart';
 import '../services/fidelite_service.dart';
 import '../utils/format.dart';
 import '../widgets/entete_profil.dart';
+import '../services/photo_profil.dart';
 import 'login_screen.dart';
 import '../services/sync_service.dart';
 
@@ -552,14 +553,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Map<String, dynamic>? _monMois;
+  String? _photo;
+
+  /// « Mon profil » : la photo a pu y changer, on la relit au retour.
+  Future<void> _ouvrirProfil() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()));
+    final p = await PhotoProfil.actuelle();
+    if (mounted) setState(() => _photo = p);
+    _chargerMonMois();
+  }
 
   /// Résumé du mois de l'utilisateur (ventes, ristourne, salaire), relu à chaque ouverture du menu.
   Future<void> _chargerMonMois() async {
     final prefs = await SharedPreferences.getInstance();
     final id = prefs.getString('userId');
     if (id == null) return;
+    final photo = await PhotoProfil.actuelle();
+    if (mounted) setState(() => _photo = photo);
     final m = await FideliteService().monMois(id);
-    if (mounted && m != null) setState(() => _monMois = m);
+    if (m == null) return;
+    // Photo changée depuis un autre appareil (ou le web) : reprise ici
+    if (m.containsKey('userPhoto')) await PhotoProfil.enregistrer(m['userPhoto']?.toString());
+    final p = await PhotoProfil.actuelle();
+    if (mounted) setState(() {
+      _monMois = m;
+      _photo = p;
+    });
   }
 
   /// Menu latéral : profil de l'utilisateur, son mois, et les raccourcis de l'app.
@@ -573,12 +592,18 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return Drawer(
       backgroundColor: AppColors.surface,
       child: ListView(padding: EdgeInsets.zero, children: [
-        EnteteProfil(nom: _userName ?? '', profil: _userProfile ?? '', hautHaut: MediaQuery.of(context).padding.top + 24),
+        EnteteProfil(
+          nom: _userName ?? '',
+          profil: _userProfile ?? '',
+          photoUrl: _photo,
+          hautHaut: MediaQuery.of(context).padding.top + 24,
+          onPhoto: () => fermerPuis(_ouvrirProfil),
+        ),
         const SizedBox(height: 8),
         LigneProfil(
           icone: Icons.person_outline_rounded,
           libelle: 'Mon profil',
-          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()))),
+          onTap: () => fermerPuis(_ouvrirProfil),
         ),
         const Divider(indent: 20, endIndent: 20),
         const Padding(
@@ -586,18 +611,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           child: Text('Mon mois', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.ink)),
         ),
         LigneProfil(
-          icone: Icons.receipt_long_rounded,
-          libelle: 'Mes ventes',
-          valeur: m == null ? '—' : '${m['nombreVentes'] ?? 0}',
-          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()))),
-        ),
-        LigneProfil(
           icone: Icons.savings_outlined,
           libelle: 'Ma ristourne',
           valeur: m == null ? '—' : fcfa(m['ristourne']),
           pastille: m == null ? null : AppColors.successSoft,
           couleurPastille: AppColors.success,
-          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()))),
+          onTap: () => fermerPuis(_ouvrirProfil),
         ),
         LigneProfil(
           icone: Icons.account_balance_wallet_outlined,
@@ -612,32 +631,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           couleurPastille: AppColors.primaryDark,
         ),
         const Divider(indent: 20, endIndent: 20),
-        LigneProfil(
-          icone: Icons.storefront_rounded,
-          libelle: 'Mes business',
-          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const StructuresScreen()))
-              .then((_) => _refreshPendingCount())),
-        ),
-        LigneProfil(
-          icone: Icons.sync_rounded,
-          libelle: 'Synchroniser',
-          valeur: _pendingSyncCount > 0 ? '$_pendingSyncCount' : null,
-          pastille: _pendingSyncCount > 0 ? AppColors.infoSoft : null,
-          couleurPastille: AppColors.info,
-          onTap: () => fermerPuis(_handleManualSync),
-        ),
-        LigneProfil(icone: Icons.lock_outline_rounded, libelle: 'Code PIN', onTap: () => fermerPuis(_showChangePasswordDialog)),
         LigneProfil(icone: Icons.logout_rounded, libelle: 'Se déconnecter', couleur: AppColors.danger, onTap: () => fermerPuis(_logout)),
         const SizedBox(height: 24),
       ]),
     );
   }
 
-  String get _initiales {
-    final mots = (_userName ?? '').trim().split(RegExp(r'\s+')).where((m) => m.isNotEmpty).toList();
-    if (mots.isEmpty) return '?';
-    return (mots.first[0] + (mots.length > 1 ? mots.last[0] : '')).toUpperCase();
-  }
 
   /// Carte d'accueil : identité de l'utilisateur et état de la synchronisation.
   Widget _buildHeader() {
@@ -655,11 +654,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: AppColors.primary,
-            child: Text(_initiales,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+          GestureDetector(
+            onTap: _ouvrirProfil,
+            child: AvatarUtilisateur(nom: _userName ?? '', photoUrl: _photo, taille: 48),
           ),
           const SizedBox(width: 14),
           Expanded(

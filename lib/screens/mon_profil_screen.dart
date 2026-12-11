@@ -3,6 +3,8 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/fidelite_service.dart';
+import '../services/photo_profil.dart';
+import '../widgets/form_kit.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/entete_profil.dart';
@@ -24,6 +26,8 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
   String? _userId;
   Map<String, dynamic>? _donnees;
   bool _chargement = true;
+  String? _photo;
+  bool _envoiPhoto = false;
 
   @override
   void initState() {
@@ -34,6 +38,7 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
   Future<void> _demarrer() async {
     final prefs = await SharedPreferences.getInstance();
     _userId = prefs.getString('userId');
+    _photo = await PhotoProfil.actuelle();
     setState(() {
       _nom = prefs.getString('userName') ?? '';
       _profil = prefs.getString('userProfile') ?? '';
@@ -46,11 +51,65 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
     if (_userId == null) return setState(() => _chargement = false);
     setState(() => _chargement = true);
     final m = await _service.monMois(_userId!, mois: DateFormat('yyyy-MM').format(_mois));
+    if (m != null && m.containsKey('userPhoto')) {
+      await PhotoProfil.enregistrer(m['userPhoto']?.toString());
+      _photo = await PhotoProfil.actuelle();
+    }
     if (!mounted) return;
     setState(() {
       _donnees = m;
       _chargement = false;
     });
+  }
+
+  /// Prendre ou choisir une photo, ou retirer l'actuelle.
+  Future<void> _changerPhoto() async {
+    if (_userId == null || _envoiPhoto) return;
+    if (_photo != null) {
+      final choix = await showModalBottomSheet<String>(
+        context: context,
+        builder: (ctx) => SafeArea(
+          child: Wrap(children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined, color: AppColors.primary),
+              title: const Text('Changer ma photo'),
+              onTap: () => Navigator.pop(ctx, 'changer'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: AppColors.danger),
+              title: const Text('Retirer ma photo', style: TextStyle(color: AppColors.danger)),
+              onTap: () => Navigator.pop(ctx, 'retirer'),
+            ),
+          ]),
+        ),
+      );
+      if (choix == null || !mounted) return;
+      if (choix == 'retirer') return _envoyer(() async {
+        await PhotoProfil.retirer(_userId!);
+        return null;
+      }, 'Photo retirée');
+    }
+    if (!mounted) return;
+    final fichier = await choisirPhoto(context);
+    if (fichier == null) return;
+    await _envoyer(() => PhotoProfil.envoyer(_userId!, fichier), 'Photo de profil enregistrée ✅');
+  }
+
+  Future<void> _envoyer(Future<String?> Function() action, String succes) async {
+    setState(() => _envoiPhoto = true);
+    try {
+      final url = await action();
+      if (!mounted) return;
+      setState(() => _photo = url);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(succes), backgroundColor: AppColors.success));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppColors.danger),
+      );
+    } finally {
+      if (mounted) setState(() => _envoiPhoto = false);
+    }
   }
 
   void _changerMois(int delta) {
@@ -73,7 +132,14 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            EnteteProfil(nom: _nom, profil: _profil, sousTitre: _telephone),
+            EnteteProfil(
+              nom: _nom,
+              profil: _profil,
+              sousTitre: _telephone,
+              photoUrl: _photo,
+              onPhoto: _changerPhoto,
+              envoiEnCours: _envoiPhoto,
+            ),
             Container(
               color: AppColors.surface,
               child: Row(children: [
@@ -93,11 +159,6 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
                 child: Text('Connectez-vous à Internet pour voir votre mois.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
               )
             else ...[
-              LigneProfil(
-                icone: Icons.receipt_long_rounded,
-                libelle: 'Mes ventes',
-                valeur: '${m['nombreVentes'] ?? 0} · ${fcfa(m['montantVentes'])}',
-              ),
               LigneProfil(
                 icone: Icons.account_balance_wallet_outlined,
                 libelle: 'Salaire de base',
