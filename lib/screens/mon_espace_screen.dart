@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -851,7 +852,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !Droits.peut(Droits.business) ? null : FloatingActionButton.extended(
         onPressed: !isBackendAccessible
             ? null
             : () async {
@@ -1036,7 +1037,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      TextButton.icon(
+                      if (!Droits.peut(Droits.business)) const SizedBox.shrink() else TextButton.icon(
                         style: TextButton.styleFrom(
                           foregroundColor: expired ? AppColors.primary : AppColors.success,
                         ),
@@ -1105,7 +1106,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                       ),
                       Row(
                         children: [
-                          PopupMenuButton<String>(
+                          if (Droits.peutUn(const [Droits.reglages, Droits.business])) PopupMenuButton<String>(
                             onSelected: (val) => _handleMenuAction(val, s),
                             itemBuilder: (context) => [
                               const PopupMenuItem(
@@ -1118,7 +1119,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                   ],
                                 ),
                               ),
-                              PopupMenuItem(
+                              if (Droits.peut(Droits.business)) PopupMenuItem(
                                 value: active ? 'deactivate' : 'activate',
                                 child: Row(
                                   children: [

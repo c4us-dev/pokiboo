@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/utils/format.dart';
@@ -274,7 +275,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                 ),
               ]
             : [
-                _buildActionButton(Icons.qr_code_scanner_rounded, "Scanner un produit", _scanAndFindProduct),
+                if (Droits.peut(Droits.caisse))
+                  _buildActionButton(Icons.qr_code_scanner_rounded, "Scanner un produit", _scanAndFindProduct),
+                if (Droits.peut(Droits.stockVoir))
                 Badge(
                   isLabelVisible: _alertCount > 0,
                   offset: const Offset(-4, 4),
@@ -288,6 +291,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                     );
                   }),
                 ),
+                if (Droits.peut(Droits.ventesHistorique))
                 Badge(
                   isLabelVisible: _pendingOrdersCount > 0,
                   offset: const Offset(-4, 4),
@@ -322,7 +326,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                 const SizedBox(width: 4),
               ],
       ),
-      floatingActionButton: isTrulyEmpty ? null : _buildCartBadge(),
+      floatingActionButton: isTrulyEmpty || !Droits.peut(Droits.caisse) ? null : _buildCartBadge(),
       body: SafeArea(
         child: isLoading
             ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -689,7 +693,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
                               elevation: 0,
                             ),
-                            onPressed: () {
+                            // Sans le droit de vendre, la fiche reste consultable
+                            onPressed: !Droits.peut(Droits.caisse) ? null : () {
                               Provider.of<CartProvider>(context, listen: false).addItem(
                                 p['id'].toString(),
                                 p['productName'],

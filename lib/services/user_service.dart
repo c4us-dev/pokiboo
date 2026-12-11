@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:pokiboo/services/api_http.dart' as http;
@@ -234,6 +235,7 @@ class UserService {
       if (localUser['userProfile'] != null) {
         await prefs.setString('userProfile', localUser['userProfile'].toString());
       }
+      await Droits.charger();
       if (localUser['codeUser'] != null) {
         await prefs.setString('codeUser', localUser['codeUser'].toString());
       }

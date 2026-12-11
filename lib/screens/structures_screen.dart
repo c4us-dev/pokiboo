@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'package:pokiboo/providers/cart_provider.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/services/sync_service.dart';
@@ -109,8 +110,7 @@ class _StructuresScreenState extends State<StructuresScreen> {
   @override
   Widget build(BuildContext context) {
     // Vérification élargie pour inclure admin, super_admin, etc.
-    final bool canAccessAdmin = userProfile != null &&
-        (userProfile!.toLowerCase().contains("admin") || userProfile!.toLowerCase().contains("super"));
+    final bool canAccessAdmin = Droits.peutUn(Droits.administration);
 
     return Scaffold(
       backgroundColor: AppColors.background,

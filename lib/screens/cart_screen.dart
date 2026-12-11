@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:convert';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/utils/format.dart';
@@ -211,7 +212,7 @@ class _CartScreenState extends State<CartScreen> {
           const SizedBox(height: 20),
           Row(
             children: [
-              Expanded(
+              if (Droits.peut(Droits.venteCredit)) Expanded(
                 child: OutlinedButton(
                   onPressed: () => showDialog(
                     context: context,
@@ -222,7 +223,7 @@ class _CartScreenState extends State<CartScreen> {
                   child: const Text("COMMANDER"),
                 ),
               ),
-              const SizedBox(width: 12),
+              if (Droits.peut(Droits.venteCredit)) const SizedBox(width: 12),
               Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),

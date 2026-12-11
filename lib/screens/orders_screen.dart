@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/utils/format.dart';
@@ -93,10 +94,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ReceiptService().imprimer(Map<String, dynamic>.from(order), reglement: reglement, modeReglement: modeReglement);
 
   Future<void> _cancelOrder(dynamic order) async {
-    final prefs = await SharedPreferences.getInstance();
-    final String? profile = prefs.getString('userProfile');
-
-    if (profile != 'Super admin' && profile != 'Administrateur') {
+    if (!Droits.peut(Droits.venteAnnuler)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Accès refusé."), backgroundColor: AppColors.danger));
       return;
     }
@@ -413,8 +411,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
             runSpacing: 8,
             children: [
               OutlinedButton.icon(onPressed: () => _printReceipt(order), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
-              if (status == 'PENDING') FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
-              if (status != 'CANCELLED') OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
+              if (status == 'PENDING' && Droits.peut(Droits.creditRegler)) FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
+              if (status != 'CANCELLED' && Droits.peut(Droits.venteAnnuler)) OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
             ],
           ),
         ],

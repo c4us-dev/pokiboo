@@ -1,0 +1,98 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pokiboo/services/api_http.dart' as http;
+import '../utils/constants.dart';
+
+/// Fonctionnalités ouvertes par le profil de l'utilisateur, définies par le super-admin de Pokiboo
+/// (codes identiques au web : CAISSE, VENTE_ANNULER, CATALOGUE…).
+///
+/// Gardées par nom de profil sur le téléphone : elles restent valables hors connexion,
+/// et sont relues sur le serveur à l'ouverture de l'app.
+class Droits {
+  static const caisse = 'CAISSE';
+  static const venteCredit = 'VENTE_CREDIT';
+  static const ventesHistorique = 'VENTES_HISTORIQUE';
+  static const creditRegler = 'CREDIT_REGLER';
+  static const venteAnnuler = 'VENTE_ANNULER';
+  static const stockVoir = 'STOCK_VOIR';
+  static const stock = 'STOCK';
+  static const catalogue = 'CATALOGUE';
+  static const depenses = 'DEPENSES';
+  static const tableauBord = 'TABLEAU_BORD';
+  static const equipe = 'EQUIPE';
+  static const reglages = 'REGLAGES';
+  static const business = 'BUSINESS';
+
+  /// Fonctionnalités de l'espace d'administration (bouton « Admin »).
+  static const administration = [stock, catalogue, depenses, tableauBord, equipe, reglages, business];
+
+  static Set<String> _actuels = {};
+  static String? _profil;
+
+  static String _cle(String profil) => 'droits_profil_${profil.trim().toLowerCase()}';
+
+  /// L'utilisateur connecté a-t-il cette fonctionnalité ? (appeler [charger] avant)
+  static bool peut(String code) => _actuels.contains(code);
+
+  static bool peutUn(Iterable<String> codes) => codes.any(_actuels.contains);
+
+  /// Lit les droits du profil connecté depuis le téléphone.
+  static Future<void> charger() async {
+    final prefs = await SharedPreferences.getInstance();
+    _profil = prefs.getString('userProfile');
+    final brut = _profil == null ? null : prefs.getString(_cle(_profil!));
+    if (brut != null) {
+      _actuels = Set<String>.from(jsonDecode(brut) as List);
+    } else {
+      _actuels = _historiques(_profil);
+    }
+  }
+
+  /// Enregistre les droits reçus à la connexion (champ `fonctionnalites`).
+  static Future<void> enregistrer(String? profil, dynamic fonctionnalites) async {
+    if (profil == null || fonctionnalites is! List) return charger();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_cle(profil), jsonEncode(fonctionnalites.map((e) => e.toString()).toList()));
+    await charger();
+  }
+
+  /// Relit les droits du profil sur le serveur (le super-admin a pu les changer). Sans réseau : inchangés.
+  static Future<bool> rafraichir() async {
+    await charger();
+    final profil = _profil;
+    if (profil == null || profil.isEmpty) return false;
+    try {
+      final r = await http
+          .get(Uri.parse('$baseUrl/profil/droits').replace(queryParameters: {'profil': profil}))
+          .timeout(const Duration(seconds: 6));
+      if (r.statusCode != 200) return false;
+      final data = jsonDecode(utf8.decode(r.bodyBytes));
+      final avant = Set<String>.from(_actuels);
+      await enregistrer(profil, data['fonctionnalites']);
+      return !setEquals(avant, _actuels);
+    } catch (e) {
+      debugPrint('Droits non rafraîchis : $e');
+      return false;
+    }
+  }
+
+  /// Profils qu'on peut donner à un membre d'équipe : [{nom, description, fonctionnalites}].
+  static Future<List<Map<String, dynamic>>> profilsProposes() async {
+    final r = await http.get(Uri.parse('$baseUrl/profil')).timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) throw Exception('Profils indisponibles (${r.statusCode})');
+    return List<Map<String, dynamic>>.from(jsonDecode(utf8.decode(r.bodyBytes)) as List);
+  }
+
+  /// Avant la gestion des profils par le super-admin : mêmes accès qu'avant (comme le web).
+  static Set<String> _historiques(String? profil) {
+    final p = (profil ?? '').toLowerCase();
+    const vente = {caisse, venteCredit, ventesHistorique, creditRegler, stockVoir};
+    const gestion = {...vente, stock, catalogue, depenses, tableauBord};
+    const admin = {...gestion, venteAnnuler, equipe, reglages};
+    if (p.contains('super')) return {...admin, business};
+    if (p.contains('admin')) return admin;
+    if (p.contains('gestion')) return gestion;
+    return vente;
+  }
+}

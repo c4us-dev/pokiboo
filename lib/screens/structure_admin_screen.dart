@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'package:flutter/material.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/screens/user_list_screen.dart';
@@ -90,7 +91,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
             const SizedBox(height: 30),
 
             // 🔹 Tableau de bord principal
-            if (isSubValid && _structureData?.dashboard == true)
+            if (isSubValid && _structureData?.dashboard == true && Droits.peut(Droits.tableauBord))
               _buildMenuTile(
                 context,
                 icon: Icons.bar_chart_rounded,
@@ -106,7 +107,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Mini Dashboard (Redirection vers MiniDashboardScreen)
-            if (isSubValid && _structureData?.miniDashboard == true)
+            if (isSubValid && _structureData?.miniDashboard == true && Droits.peut(Droits.tableauBord))
               _buildMenuTile(
                 context,
                 icon: Icons.space_dashboard_rounded,
@@ -136,8 +137,8 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 },
               ),
 
-            // 🔹 Dépenses (Vérifie uniquement isSubValid)
-            if (isSubValid)
+            // 🔹 Dépenses
+            if (isSubValid && Droits.peut(Droits.depenses))
               _buildMenuTile(
                 context,
                 icon: Icons.payments_rounded,
@@ -147,8 +148,8 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 onTap: () => _showAddExpenseDialog(context),
               ),
 
-            // 🔹 Catégories (Vérifie uniquement isSubValid)
-            if (isSubValid)
+            // 🔹 Catégories et produits
+            if (isSubValid && Droits.peut(Droits.catalogue))
               _buildMenuTile(
                 context,
                 icon: Icons.category_rounded,
@@ -167,6 +168,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Modes de paiement acceptés
+            if (Droits.peut(Droits.reglages))
             _buildMenuTile(
               context,
               icon: Icons.account_balance_wallet_rounded,
@@ -182,7 +184,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
             ),
 
             // 🔹 Stock & Inventaire
-            if (isSubValid && _structureData?.stockAlerte == true)
+            if (isSubValid && _structureData?.stockAlerte == true && Droits.peut(Droits.stockVoir))
               _buildMenuTile(
                 context,
                 icon: Icons.inventory_2_rounded,
@@ -196,7 +198,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Administration des utilisateurs (Vérifie uniquement isSubValid et userManagement)
-            if (isSubValid && _structureData?.userManagement == true)
+            if (isSubValid && _structureData?.userManagement == true && Droits.peut(Droits.equipe))
               _buildMenuTile(
                 context,
                 icon: Icons.people_alt_rounded,
@@ -210,7 +212,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Programme de Fidélité
-            if (isSubValid && _structureData?.loyaltyAccess == true)
+            if (isSubValid && _structureData?.loyaltyAccess == true && Droits.peut(Droits.reglages))
               _buildMenuTile(
                 context,
                 icon: Icons.card_giftcard_rounded,
