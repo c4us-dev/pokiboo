@@ -5,7 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/cat_service.dart';
 import '../services/network_checker.dart';
 import 'category_products_screen.dart';
-import 'structure_admin_screen.dart';
+import 'add_category_screen.dart';
 
 class StructureCategoriesScreen extends StatefulWidget {
   final String structureId;
@@ -100,13 +100,21 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
     }
   }
 
+  Future<void> _ajouterCategorie() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => AddCategoryScreen(structureId: widget.structureId)),
+    );
+    _checkNetworkAndLoad();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: isBackendAccessible ? AppColors.background : Colors.white,
       appBar: AppBar(
         title: Text(
-          isBackendAccessible ? 'Catégories ➔ ${widget.structureName}' : '',
+          isBackendAccessible ? 'Catégories' : '',
           style: const TextStyle(fontWeight: FontWeight.bold, letterSpacing: 0.3, fontSize: 16),
         ),
         backgroundColor: Colors.white,
@@ -118,28 +126,19 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             ? [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
+            tooltip: "Actualiser",
             onPressed: _checkNetworkAndLoad,
-          )
+          ),
         ]
             : null,
       ),
       floatingActionButton: (isBackendAccessible && !isLoading)
-          ? FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => StructureAdminScreen(
-                structureId: widget.structureId,
-                structureName: widget.structureName,
-              ),
-            ),
-          ).then((_) => _checkNetworkAndLoad());
-        },
+          ? FloatingActionButton(
+        onPressed: _ajouterCategorie,
+        tooltip: "Ajouter une catégorie",
         backgroundColor: AppColors.primary,
         elevation: 4,
-        icon: const Icon(Icons.settings_rounded, color: Colors.white),
-        label: const Text("GÉRER LA BOUTIQUE", style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white, letterSpacing: 0.5)),
+        child: const Icon(Icons.add_rounded, color: Colors.white, size: 30),
       )
           : null,
       body: AnimatedSwitcher(
@@ -173,7 +172,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
       onRefresh: _checkNetworkAndLoad,
       color: AppColors.primary,
       child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 96),
         itemCount: categories.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) => _buildCategoryCard(categories[index]),
@@ -541,7 +540,18 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             const SizedBox(height: 24),
             const Text("Aucune catégorie trouvée", style: TextStyle(color: AppColors.ink, fontWeight: FontWeight.bold, fontSize: 16)),
             const SizedBox(height: 8),
-            const Text("Ajoutez des catégories depuis l'espace de gestion pour commencer.", textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            const Text("Appuyez sur + pour créer votre première catégorie.", textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: _ajouterCategorie,
+              icon: const Icon(Icons.add_rounded, color: Colors.white),
+              label: const Text("Ajouter une catégorie", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
           ],
         ),
       ),

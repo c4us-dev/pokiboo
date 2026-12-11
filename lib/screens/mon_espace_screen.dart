@@ -8,7 +8,7 @@ import '../services/structure_service.dart';
 import '../services/network_checker.dart';
 import '../services/sync_service.dart';
 import '../models/subscription_plan.dart';
-import 'structure_categories_screen.dart';
+import 'structure_admin_screen.dart';
 import 'subscription_screen.dart';
 
 /// Photo d'un business : cache disque (pas de re-téléchargement à chaque ouverture)
@@ -147,7 +147,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => StructureCategoriesScreen(
+        builder: (_) => StructureAdminScreen(
           structureId: id,
           structureName: nom,
         ),
@@ -186,7 +186,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
 
   String? _ancienneUrl;
 
-  Future<bool> _submitStructureUpdate({
+  /// Renvoie null si tout s'est bien passé, sinon le message d'erreur à afficher.
+  Future<String?> _submitStructureUpdate({
     required String id,
     required Map<String, dynamic> updatedStructure,
     File? imageFile,
@@ -202,9 +203,10 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       if (success && imageFile != null && ancienne != null && ancienne.startsWith('http')) {
         await CachedNetworkImage.evictFromCache(ancienne);
       }
-      return success;
-    } catch (_) {
-      return false;
+      return success ? null : "Échec de la mise à jour";
+    } catch (e) {
+      final msg = e.toString().replaceFirst('Exception: ', '');
+      return msg.isEmpty ? "Échec de la mise à jour" : msg;
     }
   }
 
@@ -661,36 +663,31 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                 updatedStructure['structPhotoUrl'] = selectedNewImage!.path;
                               }
 
-                              bool success = await _submitStructureUpdate(
+                              final String? erreur = await _submitStructureUpdate(
                                 id: id,
                                 updatedStructure: updatedStructure,
                                 imageFile: selectedNewImage,
                               );
 
-                              if (mounted) {
-                                Navigator.pop(context); // Masquer le loader
-                                if (success) {
-                                  Navigator.pop(ctx); // Fermer la boîte de dialogue
-
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text("Structure mise à jour ! Synchronisation en cours..."),
-                                      backgroundColor: AppColors.success,
-                                    ),
-                                  );
-
-                                  // 🚀 Lancement de la synchronisation globale
-                                  await _triggerFullSync();
-
-                                  _checkNetworkAndLoad();
-                                } else {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text("Échec de la mise à jour"),
-                                      backgroundColor: AppColors.danger,
-                                    ),
-                                  );
-                                }
+                              if (!mounted) return;
+                              // Le contexte de la boîte de dialogue disparaît à sa fermeture :
+                              // les messages passent par celui de l'écran.
+                              final messenger = ScaffoldMessenger.of(this.context);
+                              Navigator.pop(context); // Masquer le loader
+                              if (erreur == null) {
+                                Navigator.pop(ctx); // Fermer la boîte de dialogue
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text("Structure mise à jour"),
+                                    backgroundColor: AppColors.success,
+                                  ),
+                                );
+                                await _triggerFullSync();
+                                await _checkNetworkAndLoad();
+                              } else {
+                                messenger.showSnackBar(
+                                  SnackBar(content: Text(erreur), backgroundColor: AppColors.danger),
+                                );
                               }
                             },
                             child: const Text("Enregistrer",
