@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
+import 'package:pokiboo/utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../services/cat_service.dart';
@@ -245,7 +246,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
   /// 📦 2. Vue Liste des Catégories (Moderne & Épurée)
   Widget _buildCategoryCard(dynamic cat) {
     final String? imageUrl = cat['categoryPhotoUrl'];
-    final bool isActive = cat['active'] ?? true;
+    final bool isActive = estActif(cat);
 
     return Opacity(
       opacity: isActive ? 1.0 : 0.6,
@@ -267,12 +268,15 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
             ),
             subtitle: Padding(
               padding: const EdgeInsets.only(top: 4.0),
-              child: Text(
-                cat['description'] ?? 'Pas de description',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: AppColors.muted, fontSize: 13),
-              ),
+              child: isActive
+                  ? Text(
+                      cat['description'] ?? 'Pas de description',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.muted, fontSize: 13),
+                    )
+                  : const Text("Désactivée · masquée en caisse avec ses produits",
+                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.danger)),
             ),
             onTap: () {
               Navigator.push(
@@ -491,9 +495,17 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
   }
 
   void _toggleStatus(dynamic cat) async {
-    final bool currentStatus = cat['active'] ?? true;
+    final bool currentStatus = estActif(cat);
     try {
       await _catService.updateStatus(categoryId: cat['id'].toString(), isActive: !currentStatus);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(currentStatus
+              ? "Catégorie désactivée : elle et ses produits sont masqués en caisse"
+              : "Catégorie réactivée : de nouveau visible en caisse"),
+          backgroundColor: currentStatus ? AppColors.ink : AppColors.success,
+        ));
+      }
       _checkNetworkAndLoad();
     } catch (e) {
       if (mounted) {

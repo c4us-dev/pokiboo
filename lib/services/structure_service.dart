@@ -243,6 +243,8 @@ class StructureService {
       ).timeout(const Duration(seconds: 5));
 
       if (response.statusCode == 200) {
+        // La liste « Mes business » ne montre que les business actifs : mise à jour immédiate
+        await _dbHelper.setActiveLocal('structures', id, isActive);
         debugPrint("✅ Statut de la structure $id mis à jour avec succès sur le serveur.");
       } else {
         throw Exception("Erreur serveur (${response.statusCode}) : ${response.body}");

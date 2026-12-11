@@ -445,7 +445,7 @@ class DatabaseHelper {
           'nameCat': cat['nameCat'],
           'codeStructure': cat['codeStructure'],
           'photoPath': existingPath,
-          'isActive': _parseBool(cat['active']),
+          'isActive': _actif(cat),
           'deleted': _parseBool(cat['deleted']),
           'lastUpdated': DateTime.now().toIso8601String(),
           'version': cat['version'] ?? 0,
@@ -499,7 +499,7 @@ class DatabaseHelper {
         'productQrCode': p['productQrCode']?.toString(),
         'codeStructure': p['codeStructure'],
         'categoryId': p['categoryId'],
-        'isActive': _parseBool(p['active']),
+        'isActive': _actif(p),
         'lastUpdated': DateTime.now().toIso8601String(),
         'version': p['version'] ?? 0,
         'deleted': p['deleted'] == true ? 1 : 0,
@@ -535,7 +535,7 @@ class DatabaseHelper {
     final db = await database;
     final List<Map<String, dynamic>> results = await db.query(
       'products',
-      where: 'productQrCode = ? AND deleted = 0',
+      where: 'productQrCode = ? AND deleted = 0 AND (isActive IS NULL OR isActive != 0)',
       whereArgs: [qrCode.trim()],
       limit: 1,
     );
@@ -816,6 +816,12 @@ class DatabaseHelper {
     final db = await database;
     await db.update('sync_queue', {'status': 'PENDING', 'attempts': 0}, where: "status = 'FAILED'");
   }
+  /// Statut actif venant du serveur (`active`) ou de la base locale (`isActive`). Absent = actif.
+  int _actif(dynamic o) {
+    final v = o['active'] ?? o['isActive'];
+    return v == null ? 1 : _parseBool(v);
+  }
+
   int _parseBool(dynamic value) {
     if (value == null) return 0;
     if (value is bool) return value ? 1 : 0;
@@ -824,14 +830,28 @@ class DatabaseHelper {
     return 0;
   }
 
+  /// Catégories proposées à la caisse : ni supprimées ni désactivées.
   Future<List<Map<String, dynamic>>> getCategoriesByStructureLocal(String structureId) async {
     final db = await database;
-    return await db.query('categories', where: 'codeStructure = ? AND (deleted = 0 OR deleted IS NULL)', whereArgs: [structureId]);
+    return await db.query('categories',
+        where: 'codeStructure = ? AND (deleted = 0 OR deleted IS NULL) AND (isActive IS NULL OR isActive != 0)',
+        whereArgs: [structureId]);
   }
 
+  /// Produits proposés à la caisse : actifs, et dont la catégorie est active.
   Future<List<Map<String, dynamic>>> getProductsByStructureLocal(String structureId) async {
     final db = await database;
-    return await db.query('products', where: 'codeStructure = ? AND (deleted = 0 OR deleted IS NULL)', whereArgs: [structureId]);
+    return await db.query('products',
+        where: '''codeStructure = ? AND (deleted = 0 OR deleted IS NULL) AND (isActive IS NULL OR isActive != 0)
+          AND (categoryId IS NULL OR categoryId NOT IN (SELECT id FROM categories WHERE isActive = 0 OR deleted = 1))''',
+        whereArgs: [structureId]);
+  }
+
+  /// Après un changement de statut fait en ligne : la caisse le voit tout de suite, sans attendre la synchro.
+  Future<void> setActiveLocal(String table, String id, bool actif) async {
+    final db = await database;
+    await db.update(table, {'isActive': actif ? 1 : 0, 'lastUpdated': DateTime.now().toIso8601String()},
+        where: 'id = ?', whereArgs: [id]);
   }
 
   Future<Map<String, dynamic>?> checkLoginOffline(String identifier, String codePin) async {
