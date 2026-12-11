@@ -8,6 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../services/network_checker.dart';
 import 'structures_screen.dart';
+import 'mon_profil_screen.dart';
+import '../services/fidelite_service.dart';
+import '../utils/format.dart';
+import '../widgets/entete_profil.dart';
+import '../services/photo_profil.dart';
 import 'login_screen.dart';
 import '../services/sync_service.dart';
 
@@ -40,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _handleStartup();
+    _chargerMonMois();
   }
 
   @override
@@ -53,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _refreshPendingCount();
       _rafraichirDroits();
+      _chargerMonMois();
     }
   }
 
@@ -490,9 +497,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     return Scaffold(
+      drawer: _buildMenu(),
+      onDrawerChanged: (ouvert) {
+        if (ouvert) _chargerMonMois();
+      },
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: 20,
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            tooltip: 'Menu',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+          ),
+        ),
+        titleSpacing: 4,
         title: Row(children: [
           Container(
             width: 34,
@@ -535,11 +552,91 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  String get _initiales {
-    final mots = (_userName ?? '').trim().split(RegExp(r'\s+')).where((m) => m.isNotEmpty).toList();
-    if (mots.isEmpty) return '?';
-    return (mots.first[0] + (mots.length > 1 ? mots.last[0] : '')).toUpperCase();
+  Map<String, dynamic>? _monMois;
+  String? _photo;
+
+  /// « Mon profil » : la photo a pu y changer, on la relit au retour.
+  Future<void> _ouvrirProfil() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()));
+    final p = await PhotoProfil.actuelle();
+    if (mounted) setState(() => _photo = p);
+    _chargerMonMois();
   }
+
+  /// Résumé du mois de l'utilisateur (ventes, ristourne, salaire), relu à chaque ouverture du menu.
+  Future<void> _chargerMonMois() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('userId');
+    if (id == null) return;
+    final photo = await PhotoProfil.actuelle();
+    if (mounted) setState(() => _photo = photo);
+    final m = await FideliteService().monMois(id);
+    if (m == null) return;
+    // Photo changée depuis un autre appareil (ou le web) : reprise ici
+    if (m.containsKey('userPhoto')) await PhotoProfil.enregistrer(m['userPhoto']?.toString());
+    final p = await PhotoProfil.actuelle();
+    if (mounted) setState(() {
+      _monMois = m;
+      _photo = p;
+    });
+  }
+
+  /// Menu latéral : profil de l'utilisateur, son mois, et les raccourcis de l'app.
+  Widget _buildMenu() {
+    final m = _monMois;
+    void fermerPuis(VoidCallback action) {
+      Navigator.pop(context);
+      action();
+    }
+
+    return Drawer(
+      backgroundColor: AppColors.surface,
+      child: ListView(padding: EdgeInsets.zero, children: [
+        EnteteProfil(
+          nom: _userName ?? '',
+          profil: _userProfile ?? '',
+          photoUrl: _photo,
+          hautHaut: MediaQuery.of(context).padding.top + 24,
+          onPhoto: () => fermerPuis(_ouvrirProfil),
+        ),
+        const SizedBox(height: 8),
+        LigneProfil(
+          icone: Icons.person_outline_rounded,
+          libelle: 'Mon profil',
+          onTap: () => fermerPuis(_ouvrirProfil),
+        ),
+        const Divider(indent: 20, endIndent: 20),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text('Mon mois', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.ink)),
+        ),
+        LigneProfil(
+          icone: Icons.savings_outlined,
+          libelle: 'Ma ristourne',
+          valeur: m == null ? '—' : fcfa(m['ristourne']),
+          pastille: m == null ? null : AppColors.successSoft,
+          couleurPastille: AppColors.success,
+          onTap: () => fermerPuis(_ouvrirProfil),
+        ),
+        LigneProfil(
+          icone: Icons.account_balance_wallet_outlined,
+          libelle: 'Salaire de base',
+          valeur: m == null ? '—' : (m['salaireBase'] is num ? fcfa(m['salaireBase']) : 'Non renseigné'),
+        ),
+        LigneProfil(
+          icone: Icons.payments_rounded,
+          libelle: 'À recevoir',
+          valeur: m == null ? '—' : fcfa(m['totalAVerser']),
+          pastille: m == null ? null : AppColors.primarySoft,
+          couleurPastille: AppColors.primaryDark,
+        ),
+        const Divider(indent: 20, endIndent: 20),
+        LigneProfil(icone: Icons.logout_rounded, libelle: 'Se déconnecter', couleur: AppColors.danger, onTap: () => fermerPuis(_logout)),
+        const SizedBox(height: 24),
+      ]),
+    );
+  }
+
 
   /// Carte d'accueil : identité de l'utilisateur et état de la synchronisation.
   Widget _buildHeader() {
@@ -557,11 +654,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: AppColors.primary,
-            child: Text(_initiales,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+          GestureDetector(
+            onTap: _ouvrirProfil,
+            child: AvatarUtilisateur(nom: _userName ?? '', photoUrl: _photo, taille: 48),
           ),
           const SizedBox(width: 14),
           Expanded(

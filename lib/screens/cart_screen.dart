@@ -114,7 +114,7 @@ class _CartScreenState extends State<CartScreen> {
           // 💥 REMPLACEMENT : Utilisation du module centralisé dans DatabaseHelper
           // On ne crédite les points immédiatement que si la commande est payée (isPaye == true)
           if (isPaye) {
-            await DatabaseHelper().addLoyaltyPointsOffline(phone, cart.totalAmount);
+            await DatabaseHelper().addLoyaltyPointsOffline(phone, cart.totalAmount, _currentStructureId);
           }
 
           cart.clearCart();
@@ -326,16 +326,12 @@ class _CustomerDialogState extends State<CustomerDialog> {
     setState(() => _isSearching = true);
 
     try {
-      final db = await _dbHelper.database;
-      final List<Map<String, dynamic>> results = await db.query(
-        'customers',
-        where: 'numCust = ?',
-        whereArgs: [cleanPhone],
-        limit: 1,
-      );
+      final prefs = await SharedPreferences.getInstance();
+      final structure = prefs.getString('selected_structure_id') ?? prefs.getString('codeStructure');
+      final client = await _dbHelper.getCustomerByNumCustLocal(cleanPhone, structure);
 
-      if (results.isNotEmpty) {
-        final customerName = results.first['customerName'] ?? '';
+      if (client != null) {
+        final customerName = client['customerName'] ?? '';
         setState(() {
           _nameController.text = customerName;
         });
@@ -356,23 +352,24 @@ class _CustomerDialogState extends State<CustomerDialog> {
     final String codeStructure = prefs.getString('selected_structure_id') ??
         prefs.getString('codeStructure') ?? '';
 
+    // Fiche du client dans cette boutique uniquement (ses points ailleurs ne comptent pas ici)
     final existing = await db.query(
       'customers',
-      where: 'numCust = ?',
-      whereArgs: [phone],
+      where: 'numCust = ? AND codeStructure = ?',
+      whereArgs: [phone, codeStructure],
       limit: 1,
     );
 
     String customerId;
     int currentVersion = 1;
     String currentSegment = 'STANDARD';
-    int currentPoints = 0;
+    num currentPoints = 0;
 
     if (existing.isNotEmpty) {
       customerId = existing.first['id'] as String;
       currentVersion = ((existing.first['version'] as int?) ?? 0) + 1;
       currentSegment = (existing.first['segment'] as String?) ?? 'STANDARD';
-      currentPoints = (existing.first['nombreDePoints'] as int?) ?? 0;
+      currentPoints = (existing.first['nombreDePoints'] as num?) ?? 0;
     } else {
       customerId = "CUST-${DateTime.now().millisecondsSinceEpoch}";
     }

@@ -90,8 +90,9 @@ class Droits {
     const vente = {caisse, venteCredit, ventesHistorique, creditRegler, stockVoir};
     const gestion = {...vente, stock, catalogue, depenses, tableauBord};
     const admin = {...gestion, venteAnnuler, equipe, reglages};
-    if (p.contains('super')) return {...admin, business};
-    if (p.contains('admin')) return admin;
+    // Propriétaire : « Administrateur » (anciennement « Super admin ») ; membre « Gérant »
+    if (p.contains('super') || p.trim() == 'administrateur') return {...admin, business};
+    if (p.contains('admin') || p.contains('gérant') || p.contains('gerant')) return admin;
     if (p.contains('gestion')) return gestion;
     return vente;
   }

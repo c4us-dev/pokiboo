@@ -16,8 +16,9 @@ class UserService {
       String? email,
       String password,
       String profile,
-      String? codeStructure,
-      ) async {
+      String? codeStructure, {
+      double? salaireBase,
+      }) async {
     bool isOnline = await NetworkChecker.isBackendAccessible();
     if (!isOnline) {
       throw Exception(
@@ -37,6 +38,7 @@ class UserService {
         'userPhone': phone.trim(),
         'userPassword': password,
         'userProfile': profile,
+        if (salaireBase != null) 'salaireBase': salaireBase,
       };
 
       if (email != null && email.trim().isNotEmpty) {
@@ -390,4 +392,21 @@ class UserService {
     }
   }
 
+
+  /// Modifie le nom, le téléphone et le salaire de base d'un employé. Lève une exception lisible en cas d'échec.
+  Future<void> modifierEmploye(String id, String nom, String telephone, double? salaireBase) async {
+    final r = await http.put(
+      Uri.parse('$baseUrl/user/update/$id'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'userName': nom, 'userPhone': telephone, if (salaireBase != null) 'salaireBase': salaireBase}),
+    );
+    if (r.statusCode != 200) {
+      String message = 'Modification impossible (erreur ${r.statusCode}).';
+      try {
+        final m = jsonDecode(utf8.decode(r.bodyBytes))['message'];
+        if (m is String && m.isNotEmpty) message = m;
+      } catch (_) {}
+      throw Exception(message);
+    }
+  }
 }

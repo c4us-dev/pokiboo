@@ -1,3 +1,4 @@
+import '../services/photo_profil.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'dart:convert';
 import 'package:pokiboo/theme/app_theme.dart';
@@ -105,7 +106,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ? structuresAssociees.first['codeStructure']?.toString() ?? ''
               : '';
 
-          String profileValue = userData['userProfile']?.toString() ?? 'SUPER_ADMIN';
+          String profileValue = userData['userProfile']?.toString() ?? 'Administrateur';
 
           Map<String, dynamic> localUserMap = {
             'id': userId,
@@ -184,7 +185,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ? (structuresAssociees.first['codeStructure']?.toString() ?? '')
               : '';
 
-          String profileValue = userData['userProfile']?.toString() ?? 'SUPER_ADMIN';
+          String profileValue = userData['userProfile']?.toString() ?? 'Administrateur';
 
           Map<String, dynamic> localUserMap = {
             'id': userId,
@@ -390,7 +391,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _saveSession(SharedPreferences prefs, Map<String, dynamic> data, String codeStructure) async {
     await prefs.setString('userId', data['id'].toString());
     await prefs.setString('userName', data['userName'] ?? '');
-    await prefs.setString('userProfile', data['userProfile'] ?? 'SUPER_ADMIN');
+    await prefs.setString('userPhone', data['userPhone']?.toString() ?? '');
+    await PhotoProfil.enregistrer(data['userPhoto']?.toString());
+    await prefs.setString('userProfile', data['userProfile'] ?? 'Administrateur');
     // Droits du profil envoyés par le serveur ; connexion hors ligne : derniers droits connus
     await Droits.enregistrer(data['userProfile'], data['fonctionnalites']);
     await prefs.setString('codeStructure', codeStructure);

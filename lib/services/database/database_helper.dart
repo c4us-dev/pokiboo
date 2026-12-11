@@ -1,3 +1,4 @@
+import '../fidelite_service.dart';
 import 'package:bcrypt/bcrypt.dart';
 import 'package:pokiboo/providers/file_storage_helper.dart';
 import 'package:sqflite/sqflite.dart';
@@ -11,7 +12,7 @@ class DatabaseHelper {
   static Database? _database;
 
   // Version globale de la base de données (Passage en v5 pour intégrer les règles de fidélité et segments)
-  static const int _dbVersion = 7;
+  static const int _dbVersion = 8;
 
   factory DatabaseHelper() => _instance;
 
@@ -132,6 +133,15 @@ class DatabaseHelper {
         }
       }
     }
+
+    // Migration de v7 vers v8 : points de fidélité gagnés sur la vente (affichés sur le reçu)
+    if (oldVersion < 8) {
+      try {
+        await db.execute('ALTER TABLE commands ADD COLUMN pointsAttribues REAL');
+      } catch (e) {
+        debugPrint(" [DB MIGRATION WARNING] commands.pointsAttribues : $e");
+      }
+    }
   }
 
   /// Insère la ligne, ou met à jour seulement les colonnes fournies si elle existe déjà.
@@ -236,7 +246,7 @@ class DatabaseHelper {
         '''CREATE TABLE products (id TEXT PRIMARY KEY, productName TEXT, productPrice REAL, prixAchat REAL, productDescription TEXT, productQte REAL, stockAlert REAL, productQrCode TEXT, codeStructure TEXT, categoryId TEXT, isActive INTEGER, lastUpdated TEXT, photoPath TEXT, version INTEGER, deleted INTEGER DEFAULT 0)''');
 
     await db.execute(
-        '''CREATE TABLE commands (id TEXT PRIMARY KEY, customerName TEXT, status TEXT, totalAmount REAL, totalCredit REAL, codeStructure TEXT, paymentMethod TEXT, orderDate TEXT, lastUpdated TEXT, version INTEGER, deleted INTEGER DEFAULT 0, isSynced INTEGER DEFAULT 0, userName TEXT, userId TEXT, customerNum TEXT)''');
+        '''CREATE TABLE commands (id TEXT PRIMARY KEY, customerName TEXT, status TEXT, totalAmount REAL, totalCredit REAL, codeStructure TEXT, paymentMethod TEXT, orderDate TEXT, lastUpdated TEXT, version INTEGER, deleted INTEGER DEFAULT 0, isSynced INTEGER DEFAULT 0, userName TEXT, userId TEXT, customerNum TEXT, pointsAttribues REAL)''');
 
     await db.execute('''
       CREATE TABLE customers (
@@ -563,6 +573,7 @@ class DatabaseHelper {
             if (cmd['userName'] != null) 'userName': cmd['userName'],
             if (cmd['userId'] != null) 'userId': cmd['userId']?.toString(),
             if (cmd['customerNum'] != null) 'customerNum': cmd['customerNum']?.toString(),
+            if (cmd['pointsAttribues'] is num) 'pointsAttribues': (cmd['pointsAttribues'] as num).toDouble(),
             'lastUpdated': cmd['lastUpdated'] ?? DateTime.now().toIso8601String(),
             'version': cmd['version'] ?? 0,
             'deleted': _parseBool(cmd['deleted']),
@@ -630,7 +641,7 @@ class DatabaseHelper {
       SELECT 
         c.id AS cmd_id, c.customerName, c.status, c.totalAmount, c.totalCredit, 
         c.codeStructure, c.paymentMethod, c.orderDate, c.lastUpdated, c.version, 
-        c.deleted, c.isSynced, c.userName, c.userId, c.customerNum,
+        c.deleted, c.isSynced, c.userName, c.userId, c.customerNum, c.pointsAttribues,
         cl.id AS line_id, cl.productId, cl.productName, cl.quantity, cl.unitPrice
       FROM commands c
       LEFT JOIN command_lines cl ON c.id = cl.commandId
@@ -660,6 +671,7 @@ class DatabaseHelper {
           'userName': row['userName'],
           'userId': row['userId'],
           'customerNum': row['customerNum'],
+          'pointsAttribues': row['pointsAttribues'],
           'items': <Map<String, dynamic>>[],
         };
       }
@@ -711,8 +723,11 @@ class DatabaseHelper {
   }
 
   // --- 5. CUSTOMERS & FIDÉLITÉ ---
+  /// Fiche client d'une boutique : un même numéro est un client distinct dans chaque boutique.
+  /// Une fiche enregistrée remplace les autres fiches du même numéro dans la même boutique.
   Future<void> saveCustomerLocal(Map<String, dynamic> customer) async {
     final db = await database;
+    await _retirerDoublonsClient(db, customer);
     await db.insert(
         'customers',
         {
@@ -728,6 +743,13 @@ class DatabaseHelper {
           'isSynced': customer['isSynced'] ?? 0,
         },
         conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<void> _retirerDoublonsClient(DatabaseExecutor db, Map<String, dynamic> c) async {
+    if (c['numCust'] == null || c['codeStructure'] == null || c['id'] == null) return;
+    await db.delete('customers',
+        where: 'numCust = ? AND codeStructure = ? AND id != ?',
+        whereArgs: [c['numCust'].toString().trim(), c['codeStructure'], c['id']]);
   }
 
   Future<Map<String, dynamic>?> getCustomerById(String id) async {
@@ -968,12 +990,13 @@ class DatabaseHelper {
     debugPrint(" [DB] Structure $id mise à jour localement. Lignes modifiées : $rowsAffected");
   }
 
-  Future<Map<String, dynamic>?> getCustomerByNumCustLocal(String numCust) async {
+  /// Client du numéro dans la boutique indiquée (sans boutique : le premier trouvé).
+  Future<Map<String, dynamic>?> getCustomerByNumCustLocal(String numCust, [String? codeStructure]) async {
     final db = await database;
     final List<Map<String, dynamic>> maps = await db.query(
       'customers',
-      where: 'numCust = ?',
-      whereArgs: [numCust],
+      where: codeStructure == null ? 'numCust = ?' : 'numCust = ? AND codeStructure = ?',
+      whereArgs: codeStructure == null ? [numCust.trim()] : [numCust.trim(), codeStructure],
       limit: 1,
     );
     return maps.isNotEmpty ? maps.first : null;
@@ -1004,6 +1027,12 @@ class DatabaseHelper {
 
     for (var cust in customers) {
       if (enAttente.contains(cust['id']?.toString())) continue; // modifications locales prioritaires
+      // fiche du serveur : elle remplace la fiche créée sur le téléphone pour ce numéro dans cette boutique
+      if (cust['numCust'] != null && cust['codeStructure'] != null) {
+        batch.delete('customers',
+            where: 'numCust = ? AND codeStructure = ? AND id != ?',
+            whereArgs: [cust['numCust'].toString().trim(), cust['codeStructure'], cust['id']]);
+      }
       batch.insert(
         'customers',
         {
@@ -1054,49 +1083,18 @@ class DatabaseHelper {
 
   // --- CALCUL DES POINTS FIDÉLITÉ (HORS-LIGNE) ---
 
-  Future<void> addLoyaltyPointsOffline(String phone, double amountPaid) async {
-    if (amountPaid <= 0 || phone.isEmpty) return;
+  /// Points d'une vente payée, ajoutés tout de suite sur le téléphone selon le programme de la boutique
+  /// (gardé en cache). Le serveur fait le calcul officiel ; sa fiche remplace celle-ci à la synchro.
+  Future<void> addLoyaltyPointsOffline(String phone, double amountPaid, String structureId) async {
+    if (amountPaid <= 0 || phone.trim().isEmpty) return;
     final db = await database;
-
-    final customer = await getCustomerByNumCustLocal(phone);
+    final customer = await getCustomerByNumCustLocal(phone, structureId);
     if (customer == null) return;
-
-    final String segment = customer['segment'] ?? 'STANDARD';
-    final int currentPoints = (customer['nombreDePoints'] as int?) ?? 0;
-
-    final List<Map<String, dynamic>> rules = await db.query(
-      'segment_rules',
-      where: 'segmentName = ?',
-      whereArgs: [segment],
-      limit: 1,
-    );
-
-    double conversionRate = 1000.0;
-    int pointsEarned = 1;
-    double minAmount = 0.0;
-
-    if (rules.isNotEmpty) {
-      conversionRate = (rules.first['conversionRate'] as num?)?.toDouble() ?? 1000.0;
-      pointsEarned = (rules.first['pointsEarned'] as int?) ?? 1;
-      minAmount = (rules.first['minAmountOrder'] as num?)?.toDouble() ?? 0.0;
-    }
-
-    if (amountPaid >= minAmount && conversionRate > 0) {
-      int earned = (amountPaid / conversionRate).floor() * pointsEarned;
-      if (earned > 0) {
-        int newTotalPoints = currentPoints + earned;
-        await db.update(
-          'customers',
-          {
-            'nombreDePoints': newTotalPoints,
-            'isSynced': 0,
-          },
-          where: 'id = ?',
-          whereArgs: [customer['id']],
-        );
-        debugPrint(" [FIDÉLITÉ] $earned points ajoutés au client $phone (Nouveau total: $newTotalPoints)");
-      }
-    }
+    final gagnes = FideliteService.pointsPour(await FideliteService().enCache(structureId), amountPaid);
+    if (gagnes <= 0) return;
+    final total = ((customer['nombreDePoints'] as num?) ?? 0) + gagnes;
+    await db.update('customers', {'nombreDePoints': total}, where: 'id = ?', whereArgs: [customer['id']]);
+    debugPrint(" [FIDÉLITÉ] $gagnes points pour $phone (boutique $structureId, total : $total)");
   }
 
   // --- APP SETTINGS ---

@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import '../utils/format.dart';
 import 'package:flutter/material.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -144,6 +146,8 @@ class _UserListScreenState extends State<UserListScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(displayProfile, style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            if (user['salaireBase'] is num && (user['salaireBase'] as num) > 0)
+              Text("Salaire de base : ${fcfa(user['salaireBase'])}", style: const TextStyle(color: AppColors.muted, fontSize: 12)),
             Text("Synchro : $lastSync", style: const TextStyle(fontSize: 10, color: AppColors.muted, fontStyle: FontStyle.italic)),
           ],
         ),
@@ -151,8 +155,7 @@ class _UserListScreenState extends State<UserListScreen> {
           icon: const Icon(Icons.more_vert),
           onSelected: (value) async {
             if (value == 'edit') {
-              // Action de modification (Rediriger par exemple vers l'écran Register en mode édition)
-              // Navigator.push(context, MaterialPageRoute(builder: (_) => RegisterScreen(user: user, isFromLogin: false))).then((_) => _fetchUsers());
+              await _modifier(user);
             } else if (value == 'toggle') {
               await _userService.toggleUserStatus(user['id'], !isActive);
               _fetchUsers();
@@ -190,6 +193,52 @@ class _UserListScreenState extends State<UserListScreen> {
         ),
       ),
     );
+  }
+
+  /// Nom, téléphone et salaire de base de l'employé.
+  Future<void> _modifier(dynamic user) async {
+    final nom = TextEditingController(text: '${user['userName'] ?? ''}');
+    final tel = TextEditingController(text: '${user['userPhone'] ?? ''}');
+    final s = user['salaireBase'];
+    final salaire = TextEditingController(text: s is num && s > 0 ? '${s.round()}' : '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Modifier l'employé"),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: nom, decoration: const InputDecoration(labelText: 'Nom complet')),
+            const SizedBox(height: 12),
+            TextField(controller: tel, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Téléphone')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: salaire,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(
+                labelText: 'Salaire de base (FCFA par mois)',
+                helperText: "La ristourne de ses ventes s'y ajoute en fin de mois.",
+                helperMaxLines: 2,
+              ),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Annuler')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Enregistrer')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _userService.modifierEmploye('${user['id']}', nom.text.trim(), tel.text.trim(), double.tryParse(salaire.text));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Employé modifié ✅'), backgroundColor: AppColors.success));
+      _fetchUsers();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', '')), backgroundColor: AppColors.danger));
+    }
   }
 
   Widget _buildEmptyState() => Center(child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(Icons.person_search, size: 80, color: AppColors.border), const Text("Aucun agent trouvé", style: TextStyle(color: AppColors.muted))]));
