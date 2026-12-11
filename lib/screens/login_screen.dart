@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:convert';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/services/database/database_helper.dart';
@@ -390,6 +391,8 @@ class _LoginScreenState extends State<LoginScreen> {
     await prefs.setString('userId', data['id'].toString());
     await prefs.setString('userName', data['userName'] ?? '');
     await prefs.setString('userProfile', data['userProfile'] ?? 'SUPER_ADMIN');
+    // Droits du profil envoyés par le serveur ; connexion hors ligne : derniers droits connus
+    await Droits.enregistrer(data['userProfile'], data['fonctionnalites']);
     await prefs.setString('codeStructure', codeStructure);
     await prefs.setString('selected_structure_id', codeStructure);
     await prefs.setString('last_sync_date', data['updatedAt'] ?? 'Jamais');

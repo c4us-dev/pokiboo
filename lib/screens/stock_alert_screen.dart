@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'package:flutter/material.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -289,7 +290,7 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
             ],
           ),
           child: ListTile(
-            onTap: () => _showUpdateDialog(item),
+            onTap: Droits.peut(Droits.stock) ? () => _showUpdateDialog(item) : null,
             leading: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(

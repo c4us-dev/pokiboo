@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,6 +29,8 @@ Future<void> main() async {
   // Session ouverte : on va directement à l'accueil au lieu de l'écran de bienvenue
   final prefs = await SharedPreferences.getInstance();
   final connecte = (prefs.getString('userId') ?? '').isNotEmpty;
+  // Fonctionnalités du profil connecté (gardées sur le téléphone : valables hors connexion)
+  await Droits.charger();
 
   runApp(
     MultiProvider(

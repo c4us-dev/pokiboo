@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:math';
@@ -27,6 +28,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController confirmPasswordController = TextEditingController();
 
   String userProfile = "Vente";
+  /// Profils gérés par le super-admin (nom + description) ; repli sur les profils historiques.
+  List<Map<String, dynamic>> _profils = const [
+    {'nom': 'Administrateur'}, {'nom': 'Vente'}, {'nom': 'Gestionnaire de stock'},
+  ];
   bool isLoading = false;
   bool obscurePassword = true;
   bool obscureConfirm = true;
@@ -41,8 +46,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.initState();
     if (widget.isFromLogin) {
       userProfile = "Super admin";
+    } else {
+      _chargerProfils();
     }
     _checkInitialConnectivity();
+  }
+
+  Future<void> _chargerProfils() async {
+    try {
+      final liste = await Droits.profilsProposes();
+      if (!mounted || liste.isEmpty) return;
+      setState(() {
+        _profils = liste;
+        final noms = liste.map((p) => p['nom'].toString()).toList();
+        if (!noms.contains(userProfile)) userProfile = noms.contains('Vente') ? 'Vente' : noms.first;
+      });
+    } catch (e) {
+      debugPrint('Profils du serveur indisponibles : $e');
+    }
   }
 
   @override
@@ -565,9 +586,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         child: Column(
                           children: [
-                            _buildRadio("Administrateur"),
-                            _buildRadio("Vente"),
-                            _buildRadio("Gestionnaire de stock"),
+                            for (final p in _profils) _buildRadio(p['nom'].toString(), p['description']?.toString()),
                           ],
                         ),
                       ),
@@ -700,9 +719,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
-  Widget _buildRadio(String value) {
+  Widget _buildRadio(String value, [String? description]) {
     return RadioListTile<String>(
       title: Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.ink)),
+      subtitle: description == null || description.isEmpty
+          ? null
+          : Text(description, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
       value: value,
       groupValue: userProfile,
       activeColor: AppColors.primary,

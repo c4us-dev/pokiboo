@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/droits.dart';
 import 'package:pokiboo/services/database/database_helper.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -51,6 +52,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshPendingCount();
+      _rafraichirDroits();
     }
   }
 
@@ -88,7 +90,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  /// Le super-admin a pu changer les droits du profil : relus à l'ouverture et au retour dans l'app.
+  Future<void> _rafraichirDroits() async {
+    if (await Droits.rafraichir() && mounted) setState(() {});
+  }
+
   Future<void> _handleStartup() async {
+    _rafraichirDroits();
     try {
       final prefs = await SharedPreferences.getInstance();
       final String? savedUserId = prefs.getString('userId');
