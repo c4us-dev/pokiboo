@@ -8,6 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 import '../services/network_checker.dart';
 import 'structures_screen.dart';
+import 'mon_profil_screen.dart';
+import '../services/fidelite_service.dart';
+import '../utils/format.dart';
+import '../widgets/entete_profil.dart';
 import 'login_screen.dart';
 import '../services/sync_service.dart';
 
@@ -40,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _handleStartup();
+    _chargerMonMois();
   }
 
   @override
@@ -53,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _refreshPendingCount();
       _rafraichirDroits();
+      _chargerMonMois();
     }
   }
 
@@ -490,9 +496,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
 
     return Scaffold(
+      drawer: _buildMenu(),
+      onDrawerChanged: (ouvert) {
+        if (ouvert) _chargerMonMois();
+      },
       appBar: AppBar(
-        automaticallyImplyLeading: false,
-        titleSpacing: 20,
+        leading: Builder(
+          builder: (ctx) => IconButton(
+            tooltip: 'Menu',
+            icon: const Icon(Icons.menu_rounded),
+            onPressed: () => Scaffold.of(ctx).openDrawer(),
+          ),
+        ),
+        titleSpacing: 4,
         title: Row(children: [
           Container(
             width: 34,
@@ -532,6 +548,88 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           ),
         ),
       ),
+    );
+  }
+
+  Map<String, dynamic>? _monMois;
+
+  /// Résumé du mois de l'utilisateur (ventes, ristourne, salaire), relu à chaque ouverture du menu.
+  Future<void> _chargerMonMois() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('userId');
+    if (id == null) return;
+    final m = await FideliteService().monMois(id);
+    if (mounted && m != null) setState(() => _monMois = m);
+  }
+
+  /// Menu latéral : profil de l'utilisateur, son mois, et les raccourcis de l'app.
+  Widget _buildMenu() {
+    final m = _monMois;
+    void fermerPuis(VoidCallback action) {
+      Navigator.pop(context);
+      action();
+    }
+
+    return Drawer(
+      backgroundColor: AppColors.surface,
+      child: ListView(padding: EdgeInsets.zero, children: [
+        EnteteProfil(nom: _userName ?? '', profil: _userProfile ?? '', hautHaut: MediaQuery.of(context).padding.top + 24),
+        const SizedBox(height: 8),
+        LigneProfil(
+          icone: Icons.person_outline_rounded,
+          libelle: 'Mon profil',
+          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()))),
+        ),
+        const Divider(indent: 20, endIndent: 20),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 12, 20, 4),
+          child: Text('Mon mois', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.ink)),
+        ),
+        LigneProfil(
+          icone: Icons.receipt_long_rounded,
+          libelle: 'Mes ventes',
+          valeur: m == null ? '—' : '${m['nombreVentes'] ?? 0}',
+          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()))),
+        ),
+        LigneProfil(
+          icone: Icons.savings_outlined,
+          libelle: 'Ma ristourne',
+          valeur: m == null ? '—' : fcfa(m['ristourne']),
+          pastille: m == null ? null : AppColors.successSoft,
+          couleurPastille: AppColors.success,
+          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonProfilScreen()))),
+        ),
+        LigneProfil(
+          icone: Icons.account_balance_wallet_outlined,
+          libelle: 'Salaire de base',
+          valeur: m == null ? '—' : (m['salaireBase'] is num ? fcfa(m['salaireBase']) : 'Non renseigné'),
+        ),
+        LigneProfil(
+          icone: Icons.payments_rounded,
+          libelle: 'À recevoir',
+          valeur: m == null ? '—' : fcfa(m['totalAVerser']),
+          pastille: m == null ? null : AppColors.primarySoft,
+          couleurPastille: AppColors.primaryDark,
+        ),
+        const Divider(indent: 20, endIndent: 20),
+        LigneProfil(
+          icone: Icons.storefront_rounded,
+          libelle: 'Mes business',
+          onTap: () => fermerPuis(() => Navigator.push(context, MaterialPageRoute(builder: (_) => const StructuresScreen()))
+              .then((_) => _refreshPendingCount())),
+        ),
+        LigneProfil(
+          icone: Icons.sync_rounded,
+          libelle: 'Synchroniser',
+          valeur: _pendingSyncCount > 0 ? '$_pendingSyncCount' : null,
+          pastille: _pendingSyncCount > 0 ? AppColors.infoSoft : null,
+          couleurPastille: AppColors.info,
+          onTap: () => fermerPuis(_handleManualSync),
+        ),
+        LigneProfil(icone: Icons.lock_outline_rounded, libelle: 'Code PIN', onTap: () => fermerPuis(_showChangePasswordDialog)),
+        LigneProfil(icone: Icons.logout_rounded, libelle: 'Se déconnecter', couleur: AppColors.danger, onTap: () => fermerPuis(_logout)),
+        const SizedBox(height: 24),
+      ]),
     );
   }
 

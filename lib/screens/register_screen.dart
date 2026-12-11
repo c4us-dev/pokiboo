@@ -26,6 +26,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController = TextEditingController();
+  /// Salaire de base mensuel d'un employé (facultatif) : la ristourne de ses ventes s'y ajoute en fin de mois.
+  final TextEditingController salaireController = TextEditingController();
 
   String userProfile = "Vente";
   /// Profils gérés par le super-admin (nom + description) ; repli sur les profils historiques.
@@ -352,6 +354,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         finalPassword,
         userProfile,
         widget.isFromLogin ? null : codeStructure,
+        salaireBase: widget.isFromLogin ? null : double.tryParse(salaireController.text.replaceAll(RegExp(r'[\s\u00A0]'), '').replaceAll(',', '.')),
       );
 
       if (mounted) setState(() => isLoading = false);
@@ -588,6 +591,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           children: [
                             for (final p in _profils) _buildRadio(p['nom'].toString(), p['description']?.toString()),
                           ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      TextField(
+                        controller: salaireController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                        decoration: const InputDecoration(
+                          labelText: 'Salaire de base (FCFA par mois)',
+                          hintText: 'Ex. 60000',
+                          helperText: "Facultatif. La ristourne de ses ventes s'y ajoute en fin de mois.",
+                          helperMaxLines: 2,
+                          prefixIcon: Icon(Icons.payments_outlined),
                         ),
                       ),
                     ] else ...[

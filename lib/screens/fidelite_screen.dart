@@ -6,8 +6,8 @@ import '../services/fidelite_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 
-/// Programme de fidélité du business (espace administration) : réglages des points des clients et de la
-/// ristourne des vendeurs, ristournes à verser ce mois-ci et clients avec leurs points.
+/// Programme de fidélité du business (espace administration) : réglage de la ristourne des vendeurs, et ce qui
+/// revient à chacun en fin de mois (salaire de base + ristourne). Les points des clients ne sont pas encore affichés.
 class FideliteScreen extends StatelessWidget {
   final String structureId;
   final String structureName;
@@ -17,7 +17,7 @@ class FideliteScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 2,
       child: Scaffold(
         backgroundColor: AppColors.background,
         appBar: AppBar(
@@ -26,13 +26,12 @@ class FideliteScreen extends StatelessWidget {
             labelColor: AppColors.primary,
             indicatorColor: AppColors.primary,
             unselectedLabelColor: AppColors.muted,
-            tabs: [Tab(text: 'Réglages'), Tab(text: 'Ristournes'), Tab(text: 'Clients')],
+            tabs: [Tab(text: 'Réglages'), Tab(text: 'À verser')],
           ),
         ),
         body: TabBarView(children: [
           _Reglages(structureId: structureId),
           _Ristournes(structureId: structureId),
-          _Clients(structureId: structureId),
         ]),
       ),
     );
@@ -40,8 +39,6 @@ class FideliteScreen extends StatelessWidget {
 }
 
 const double _exemple = 10000;
-final NumberFormat _nb = NumberFormat.decimalPattern('fr_FR');
-String _nombre(num v) => _nb.format(v == v.roundToDouble() ? v.round() : v).replaceAll(' ', ' ');
 String _texte(dynamic v) => v == null ? '' : (v is num && v == v.roundToDouble() ? '${v.round()}' : '$v');
 double? _lire(String t) => double.tryParse(t.replaceAll(' ', '').replaceAll(' ', '').replaceAll(',', '.'));
 
@@ -157,57 +154,15 @@ class _ReglagesState extends State<_Reglages> with AutomaticKeepAliveClientMixin
         texte: "Le programme de fidélité fait partie des abonnements supérieurs. Changez d'abonnement depuis Mon espace.",
       );
     }
-    final points = FideliteService.pointsPour(_reglages, _exemple);
     final ristourne = _exemple * (_lire(_taux.text) ?? 0) / 100;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         _Bloc(
-          icone: Icons.stars_rounded,
-          couleur: AppColors.primary,
-          titre: 'Points des clients',
-          texte: "Chaque client gagne des points sur ce qu'il paie dans ce business. Ses points ici ne comptent pas dans vos autres business.",
-          actif: _points,
-          onChange: (v) => setState(() => _points = v),
-          contenu: [
-            const Text('Comment calculer les points ?', style: TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 6),
-            _Choix(
-              titre: 'Pourcentage de la commande',
-              aide: 'Ex. 2 % : 10 000 F payés = 200 points',
-              choisi: _mode == 'POURCENTAGE',
-              onTap: () => setState(() => _mode = 'POURCENTAGE'),
-            ),
-            _Choix(
-              titre: 'Points par tranche de montant',
-              aide: 'Ex. 1 point par tranche de 1 000 F',
-              choisi: _mode == 'MONTANT',
-              onTap: () => setState(() => _mode = 'MONTANT'),
-            ),
-            const SizedBox(height: 10),
-            if (_mode == 'MONTANT')
-              Row(children: [
-                Expanded(child: _Saisie(controller: _pointsTranche, label: 'Points donnés')),
-                const SizedBox(width: 12),
-                Expanded(child: _Saisie(controller: _tranche, label: 'Par tranche de (F)')),
-              ])
-            else
-              _Saisie(controller: _pourcentage, label: 'Pourcentage du montant payé (%)'),
-            const SizedBox(height: 12),
-            _Saisie(controller: _minimum, label: "Montant minimum d'achat (F)", aide: 'En dessous, pas de points. 0 : toutes les ventes.'),
-            const SizedBox(height: 12),
-            _Exemple(
-              texte: 'un client qui paie ${fcfa(_exemple)} gagne ${_nombre(points)} point${points > 1 ? 's' : ''}.',
-              aide: 'Vente à crédit : points donnés au fur et à mesure des paiements. Vente annulée : points retirés.',
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        _Bloc(
           icone: Icons.payments_rounded,
           couleur: AppColors.success,
           titre: 'Ristourne des vendeurs',
-          texte: 'Le vendeur qui enregistre une vente reçoit ce pourcentage de son montant.',
+          texte: 'Le vendeur qui enregistre une vente reçoit ce pourcentage de son montant, ajouté à son salaire de base en fin de mois.',
           actif: _ristourne,
           onChange: (v) => setState(() => _ristourne = v),
           contenu: [
@@ -274,48 +229,10 @@ class _Bloc extends StatelessWidget {
   }
 }
 
-class _Choix extends StatelessWidget {
-  final String titre;
-  final String aide;
-  final bool choisi;
-  final VoidCallback onTap;
-  const _Choix({required this.titre, required this.aide, required this.choisi, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: choisi ? AppColors.primarySoft : null,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: choisi ? AppColors.primary : AppColors.border),
-          ),
-          child: Row(children: [
-            Icon(choisi ? Icons.radio_button_checked : Icons.radio_button_off, color: choisi ? AppColors.primary : AppColors.subtle),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(titre, style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
-                Text(aide, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class _Saisie extends StatelessWidget {
   final TextEditingController controller;
   final String label;
-  final String? aide;
-  const _Saisie({required this.controller, required this.label, this.aide});
+  const _Saisie({required this.controller, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +240,7 @@ class _Saisie extends StatelessWidget {
       controller: controller,
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,\s]'))],
-      decoration: InputDecoration(labelText: label, helperText: aide, helperMaxLines: 2),
+      decoration: InputDecoration(labelText: label),
     );
   }
 }
@@ -439,8 +356,11 @@ class _RistournesState extends State<_Ristournes> with AutomaticKeepAliveClientM
                   texte: snap.error.toString().replaceFirst('Exception: ', ''), onReessayer: _charger);
             }
             final l = snap.data ?? [];
-            if (l.isEmpty) return const _Etat(icone: Icons.payments_outlined, titre: 'Aucune vente ce mois-ci', texte: 'Les ristournes apparaissent ici dès la première vente.');
-            final total = l.fold<double>(0, (s, v) => s + ((v['ristourne'] as num?)?.toDouble() ?? 0));
+            if (l.isEmpty) {
+              return const _Etat(icone: Icons.payments_outlined, titre: 'Personne à payer ce mois-ci',
+                  texte: 'Ajoutez le salaire de base de vos employés depuis Utilisateurs.');
+            }
+            final total = l.fold<double>(0, (s, v) => s + ((v['totalAVerser'] as num?)?.toDouble() ?? 0));
             return RefreshIndicator(
               onRefresh: () async => _charger(),
               child: ListView(padding: const EdgeInsets.all(16), children: [
@@ -454,8 +374,10 @@ class _RistournesState extends State<_Ristournes> with AutomaticKeepAliveClientM
                             style: const TextStyle(color: AppColors.primaryDark, fontWeight: FontWeight.bold)),
                       ),
                       title: Text('${v['userName'] ?? 'Vendeur'}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('${v['nombreVentes']} vente${(v['nombreVentes'] ?? 0) > 1 ? 's' : ''} · ${fcfa(v['montantVentes'])}'),
-                      trailing: Text(fcfa(v['ristourne']), style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.success)),
+                      subtitle: Text('${v['nombreVentes']} vente${(v['nombreVentes'] ?? 0) > 1 ? 's' : ''} · ${fcfa(v['montantVentes'])}\n'
+                          'Salaire ${v['salaireBase'] is num ? fcfa(v['salaireBase']) : 'non renseigné'} + ristourne ${fcfa(v['ristourne'])}'),
+                      isThreeLine: true,
+                      trailing: Text(fcfa(v['totalAVerser']), style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.ink)),
                     ),
                   ),
                 const SizedBox(height: 8),
@@ -464,101 +386,8 @@ class _RistournesState extends State<_Ristournes> with AutomaticKeepAliveClientM
                   Text(fcfa(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 ]),
                 const SizedBox(height: 4),
-                const Text('Ventes non annulées du mois.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                const Text('Salaire de base + ristourne des ventes non annulées du mois.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
               ]),
-            );
-          },
-        ),
-      ),
-    ]);
-  }
-}
-
-// ---------------------------------------------------------------- Clients
-
-class _Clients extends StatefulWidget {
-  final String structureId;
-  const _Clients({required this.structureId});
-
-  @override
-  State<_Clients> createState() => _ClientsState();
-}
-
-class _ClientsState extends State<_Clients> with AutomaticKeepAliveClientMixin {
-  final _service = FideliteService();
-  Future<List<Map<String, dynamic>>>? _clients;
-  String _q = '';
-
-  @override
-  bool get wantKeepAlive => true;
-
-  @override
-  void initState() {
-    super.initState();
-    _charger();
-  }
-
-  void _charger() {
-    final clients = _service.clients(widget.structureId);
-    setState(() {
-      _clients = clients;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: TextField(
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Nom ou téléphone'),
-          onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
-        ),
-      ),
-      Expanded(
-        child: FutureBuilder<List<Map<String, dynamic>>>(
-          future: _clients,
-          builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-            if (snap.hasError) {
-              return _Etat(icone: Icons.wifi_off_rounded, titre: 'Chargement impossible',
-                  texte: snap.error.toString().replaceFirst('Exception: ', ''), onReessayer: _charger);
-            }
-            final tous = snap.data ?? [];
-            final l = tous.where((c) => _q.isEmpty || '${c['customerName']} ${c['numCust']}'.toLowerCase().contains(_q)).toList();
-            if (l.isEmpty) {
-              return _Etat(
-                icone: Icons.people_outline,
-                titre: _q.isEmpty ? 'Pas encore de client' : 'Aucun client trouvé',
-                texte: _q.isEmpty ? "Un client est ajouté dès qu'une vente porte son numéro de téléphone." : 'Essayez un autre nom ou numéro.',
-              );
-            }
-            return RefreshIndicator(
-              onRefresh: () async => _charger(),
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                itemCount: l.length + 1,
-                separatorBuilder: (_, __) => const SizedBox(height: 8),
-                itemBuilder: (_, i) {
-                  if (i == 0) {
-                    return Text('${tous.length} client${tous.length > 1 ? 's' : ''} dans ce business',
-                        style: const TextStyle(fontSize: 12, color: AppColors.muted));
-                  }
-                  final c = l[i - 1];
-                  final pts = (c['points'] as num?)?.toDouble() ?? 0;
-                  final achats = (c['nombreAchats'] as num?)?.toInt() ?? 0;
-                  return Card(
-                    margin: EdgeInsets.zero,
-                    child: ListTile(
-                      title: Text('${c['customerName'] ?? c['numCust']}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text('${c['numCust']} · $achats achat${achats > 1 ? 's' : ''}'),
-                      trailing: Text('${_nombre(pts)} pt${pts > 1 ? 's' : ''}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.primaryDark)),
-                    ),
-                  );
-                },
-              ),
             );
           },
         ),

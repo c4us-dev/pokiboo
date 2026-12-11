@@ -297,8 +297,6 @@ class _CustomerDialogState extends State<CustomerDialog> {
   final FocusNode _phoneFocusNode = FocusNode();
 
   bool _isSearching = false;
-  /// Points du client dans cette boutique (affichés s'il en a).
-  num _points = 0;
 
   @override
   void initState() {
@@ -336,7 +334,6 @@ class _CustomerDialogState extends State<CustomerDialog> {
         final customerName = client['customerName'] ?? '';
         setState(() {
           _nameController.text = customerName;
-          _points = (client['nombreDePoints'] as num?) ?? 0;
         });
         debugPrint("👤 [OFFLINE] Client trouvé : $customerName");
       }
@@ -488,16 +485,6 @@ class _CustomerDialogState extends State<CustomerDialog> {
                     : null,
               ),
             ),
-            if (_points > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Row(children: [
-                  const Icon(Icons.stars_rounded, size: 18, color: AppColors.primary),
-                  const SizedBox(width: 6),
-                  Text("Client fidèle : ${_points % 1 == 0 ? _points.toInt() : _points} points dans ce business",
-                      style: const TextStyle(fontSize: 13, color: AppColors.primaryDark, fontWeight: FontWeight.w600)),
-                ]),
-              ),
             const SizedBox(height: 15),
 
             TextField(

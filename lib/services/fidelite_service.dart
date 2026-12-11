@@ -54,6 +54,26 @@ class FideliteService {
   Future<List<Map<String, dynamic>>> ristournes(String structureId, DateTime du, DateTime au) =>
       _liste('$baseUrl/fidelite/$structureId/ristournes?du=${_jour(du)}&au=${_jour(au)}');
 
+  /// Mois de l'utilisateur, toutes boutiques (mois "AAAA-MM", en cours par défaut) : ventes, ristourne,
+  /// salaire de base et total à recevoir. Hors connexion : le dernier résumé connu de ce mois, sinon null.
+  Future<Map<String, dynamic>?> monMois(String userId, {String? mois}) async {
+    final cle = 'mon_mois_${userId}_${mois ?? 'courant'}';
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final r = await http.get(Uri.parse('$baseUrl/fidelite/vendeur/$userId${mois != null ? '?mois=$mois' : ''}'));
+      if (r.statusCode == 200) {
+        final m = Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
+        await prefs.setString(cle, jsonEncode(m));
+        return m;
+      }
+      debugPrint('⚠️ Mon mois : HTTP ${r.statusCode}');
+    } catch (e) {
+      debugPrint('⚠️ Mon mois hors connexion : $e');
+    }
+    final brut = prefs.getString(cle);
+    return brut == null ? null : Map<String, dynamic>.from(jsonDecode(brut));
+  }
+
   /// Points gagnés pour un montant payé, calculés comme sur le serveur.
   static double pointsPour(Map<String, dynamic>? r, double montant) {
     if (r == null || r['pointsActifs'] != true || montant <= 0) return 0;
