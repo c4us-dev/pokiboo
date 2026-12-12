@@ -10,6 +10,8 @@ import '../services/network_checker.dart';
 import '../services/sync_service.dart';
 import '../models/subscription_plan.dart';
 import 'structure_admin_screen.dart';
+import '../services/paie_service.dart';
+import '../utils/format.dart';
 import 'subscription_screen.dart';
 
 /// Photo d'un business : cache disque (pas de re-téléchargement à chaque ouverture)
@@ -52,6 +54,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   bool isCheckingNetwork = false;
   bool isBackendAccessible = true;
   List<dynamic> userStructures = [];
+  String _prenom = '';
 
   @override
   void initState() {
@@ -62,6 +65,11 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       isBackendAccessible = true;
     }
     _checkNetworkAndLoad();
+    SharedPreferences.getInstance().then((p) {
+      final nom = (p.getString('userName') ?? '').trim();
+      if (mounted && nom.isNotEmpty) setState(() => _prenom = nom.split(RegExp(r'\s+')).first);
+    });
+    if (_derniereListe.isNotEmpty) _chargerDuJour();
   }
 
   /// Dernière liste reçue du serveur (gardée pendant la session de l'app).
@@ -127,6 +135,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
             userStructures = result;
           });
           _derniereListe = List.of(result);
+          _chargerDuJour();
         }
       }
     } catch (e) {
@@ -872,7 +881,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
               },
         backgroundColor: !isBackendAccessible ? AppColors.muted : AppColors.primary,
         icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text("Ajouter une structure", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        label: const Text("Nouveau business", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
       body: isLoading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -897,13 +906,17 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                         ),
                       ),
                     )
-                  : ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
-                      itemCount: userStructures.length,
-                      itemBuilder: (context, index) {
-                        final s = userStructures[index];
-                        return _buildProCard(s);
+                  : RefreshIndicator(
+                      onRefresh: () async {
+                        await _triggerFullSync();
+                        await _checkNetworkAndLoad();
                       },
+                      child: ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                        itemCount: userStructures.length + 1,
+                        itemBuilder: (context, index) =>
+                            index == 0 ? _entete() : _buildProCard(Map<String, dynamic>.from(userStructures[index - 1])),
+                      ),
                     ),
     );
   }
@@ -914,249 +927,284 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
         child: Text(texte, style: TextStyle(color: couleur, fontSize: 11, fontWeight: FontWeight.w700)),
       );
 
+  /// Choisir ou renouveler l'abonnement du business, puis resynchroniser.
+  Future<void> _changerAbonnement(Map<String, dynamic> s, String id) async {
+    final dynamic rawPriority = s['priorite'] ?? s['priority'] ?? s['planPriorite'];
+    final int? currentPriority =
+        rawPriority != null ? int.tryParse(rawPriority.toString()) : null;
+
+    // 1. Ouvrir l'écran de sélection de plan et récupérer le plan choisi
+    final SubscriptionPlan? selectedPlan = await Navigator.push<SubscriptionPlan>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SubscriptionScreen(
+          structureId: id,
+          filterPriorite: currentPriority,
+        ),
+      ),
+    );
+
+    // 2. Si un plan a été sélectionné, on déclenche la mise à jour sur le serveur
+    if (selectedPlan != null && mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
+      );
+
+      try {
+        // ✅ Appel de la méthode existante dans StructureService
+        await _structureService.updateStructurePlan(id, selectedPlan);
+
+        if (mounted) Navigator.pop(context); // Fermer le loader
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("Abonnement renouvelé avec succès !"),
+              backgroundColor: AppColors.success,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          Navigator.pop(context); // Fermer le loader en cas d'erreur
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text("Erreur lors du renouvellement : $e"),
+              backgroundColor: AppColors.danger,
+            ),
+          );
+        }
+      }
+    }
+
+    // 3. Lancer la synchronisation globale et rafraîchir la liste
+    await _triggerFullSync();
+    _checkNetworkAndLoad();
+  }
+
+  /// Chiffres du jour de chaque business (tableau de bord), chargés après la liste ; absents sans connexion.
+  final Map<String, Map<String, dynamic>> _duJour = {};
+
+  Future<void> _chargerDuJour() async {
+    if (!Droits.peut(Droits.tableauBord)) return;
+    final jour = DateTime.now().toIso8601String().substring(0, 10);
+    for (final s in List.of(userStructures)) {
+      final id = (s['idStructure'] ?? s['id'] ?? '').toString();
+      if (id.isEmpty) continue;
+      try {
+        final t = await PaieService().tableauDeBord(id, jour, jour);
+        if (t != null && mounted) setState(() => _duJour[id] = t);
+      } catch (_) {}
+    }
+  }
+
+  String _bonjour() {
+    final h = DateTime.now().hour;
+    return h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir';
+  }
+
+  Widget _entete() => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${_bonjour()}${_prenom.isEmpty ? '' : ', $_prenom'}',
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          const SizedBox(height: 2),
+          Text(
+            userStructures.length > 1
+                ? '${userStructures.length} business · choisissez celui à gérer'
+                : 'Votre business en un coup d\'œil',
+            style: const TextStyle(color: AppColors.muted),
+          ),
+        ]),
+      );
+
+  /// Logo carré du business ; sans photo (ou photo illisible) : icône de boutique.
+  Widget _logo(String? photoPath) {
+    final repli = Container(
+      color: AppColors.primarySoft,
+      child: const Center(child: Icon(Icons.storefront_rounded, color: AppColors.primary, size: 30)),
+    );
+    Widget image = repli;
+    if (photoPath != null && photoPath.isNotEmpty) {
+      image = photoPath.startsWith('http')
+          ? CachedNetworkImage(imageUrl: photoPath, fit: BoxFit.cover, memCacheWidth: 200,
+              placeholder: (_, __) => repli, errorWidget: (_, __, ___) => repli)
+          : Image.file(File(photoPath), fit: BoxFit.cover, cacheWidth: 200, errorBuilder: (_, __, ___) => repli);
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 60, height: 60, child: image));
+  }
+
+  /// Fin d'abonnement lisible : « Plan PRO · 29 j restants » ; null si gratuit ou inconnu.
+  (String, Color, Color)? _abonnement(Map<String, dynamic> s, bool expire) {
+    final plan = (s['planStructure'] ?? '').toString();
+    final gratuit = s['cout'] != null && (s['cout'] == 0 || s['cout'] == 0.0);
+    final fin = DateTime.tryParse('${s['endSub'] ?? ''}');
+    if (expire) return ('Abonnement expiré', AppColors.dangerSoft, AppColors.danger);
+    if (gratuit) return ('Plan ${plan.isEmpty ? 'gratuit' : plan}', AppColors.surfaceAlt, AppColors.inkSoft);
+    if (fin == null) return plan.isEmpty ? null : ('Plan $plan', AppColors.surfaceAlt, AppColors.inkSoft);
+    final jours = fin.difference(DateTime.now()).inDays;
+    final libelle = 'Plan $plan · ${jours <= 0 ? 'expire aujourd\'hui' : '$jours j restants'}';
+    return jours <= 7
+        ? (libelle, AppColors.warningSoft, AppColors.warning)
+        : (libelle, AppColors.infoSoft, AppColors.info);
+  }
+
   Widget _buildProCard(Map<String, dynamic> s) {
     final String id = (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
-    final String nom = s['nomStructure'] ?? s['nom'] ?? 'Structure sans nom';
+    final String nom = s['nomStructure'] ?? s['nom'] ?? 'Business sans nom';
     final String type = _parseLabel(s['typeStructure'] ?? s['nomType'] ?? s['type']);
     final String ville = _parseLabel(s['villeStructure'] ?? s['nomVille'] ?? s['ville']);
     final String? photoPath =
         _parseLabel(s['structPhotoUrl'] ?? s['photoStructure'] ?? s['photo'] ?? s['logo'] ?? s['image']);
     final bool expired = _isExpired(s);
     final bool active = s['isActive'] == true || s['isActive'] == 1 || s['active'] == true;
+    final abonnement = _abonnement(s, expired);
+    final jour = _duJour[id];
+    final sousTitre = [type, ville].where((e) => e.isNotEmpty).join(' · ');
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(AppSpace.radius),
+        borderRadius: BorderRadius.circular(AppSpace.radiusLg),
         border: Border.all(color: AppColors.border),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppSpace.radius),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (photoPath != null && photoPath.isNotEmpty)
-              Stack(
-                children: [
-                  Container(
-                    height: 150,
-                    width: double.infinity,
-                    color: AppColors.border,
-                    child: (photoPath != null && photoPath.isNotEmpty)
-                        ? _photoBusiness(context, photoPath, iconeTaille: 50)
-                        : const Center(
-                            child: Icon(Icons.storefront_rounded, size: 50, color: AppColors.primary),
-                          ),
-                  ),
-                  Positioned(
-                    top: 12,
-                    right: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: AppColors.ink.withOpacity(0.6),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        type.isNotEmpty ? type : "Non défini",
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    top: 12,
-                    left: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: active ? AppColors.success.withOpacity(0.8) : AppColors.danger.withOpacity(0.8),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: Text(
-                        active ? 'Actif' : 'Inactif',
-                        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (photoPath == null || photoPath.isEmpty) ...[
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppSpace.radiusLg),
+        onTap: expired ? null : () => _navigateToAdmin(s),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _logo(photoPath),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(nom, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  if (sousTitre.isNotEmpty) ...[
+                    const SizedBox(height: 2),
                     Row(children: [
-                      _pastille(active ? 'Actif' : 'Inactif', active ? AppColors.successSoft : AppColors.dangerSoft,
-                          active ? AppColors.success : AppColors.danger),
-                      const SizedBox(width: 6),
-                      if (type.isNotEmpty) _pastille(type, AppColors.surfaceAlt, AppColors.inkSoft),
+                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.muted),
+                      const SizedBox(width: 3),
+                      Expanded(child: Text(sousTitre, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: AppColors.muted, fontSize: 13))),
                     ]),
-                    const SizedBox(height: 10),
                   ],
-                  Text(
-                    nom,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.black87),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_rounded, size: 16, color: AppColors.primary),
-                      const SizedBox(width: 4),
-                      Text(
-                        ville.isNotEmpty ? ville : "Ville non définie",
-                        style: TextStyle(color: AppColors.muted, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                  if (expired) ...[
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.dangerSoft,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: AppColors.danger),
-                      ),
-                      child: Row(
-                        children: const [
-                          Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 18),
-                          SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              "Abonnement expiré. Renouvelez pour accéder.",
-                              style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                  const Divider(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (!Droits.peut(Droits.business)) const SizedBox.shrink() else TextButton.icon(
-                        style: TextButton.styleFrom(
-                          foregroundColor: expired ? AppColors.primary : AppColors.success,
-                        ),
-                        onPressed: () async {
-                          final dynamic rawPriority = s['priorite'] ?? s['priority'] ?? s['planPriorite'];
-                          final int? currentPriority =
-                              rawPriority != null ? int.tryParse(rawPriority.toString()) : null;
-
-                          // 1. Ouvrir l'écran de sélection de plan et récupérer le plan choisi
-                          final SubscriptionPlan? selectedPlan = await Navigator.push<SubscriptionPlan>(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => SubscriptionScreen(
-                                structureId: id,
-                                filterPriorite: currentPriority,
-                              ),
-                            ),
-                          );
-
-                          // 2. Si un plan a été sélectionné, on déclenche la mise à jour sur le serveur
-                          if (selectedPlan != null && mounted) {
-                            showDialog(
-                              context: context,
-                              barrierDismissible: false,
-                              builder: (_) => const Center(
-                                child: CircularProgressIndicator(color: AppColors.primary),
-                              ),
-                            );
-
-                            try {
-                              // ✅ Appel de la méthode existante dans StructureService
-                              await _structureService.updateStructurePlan(id, selectedPlan);
-
-                              if (mounted) Navigator.pop(context); // Fermer le loader
-
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text("Abonnement renouvelé avec succès !"),
-                                    backgroundColor: AppColors.success,
-                                  ),
-                                );
-                              }
-                            } catch (e) {
-                              if (mounted) {
-                                Navigator.pop(context); // Fermer le loader en cas d'erreur
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text("Erreur lors du renouvellement : $e"),
-                                    backgroundColor: AppColors.danger,
-                                  ),
-                                );
-                              }
-                            }
-                          }
-
-                          // 3. Lancer la synchronisation globale et rafraîchir la liste
-                          await _triggerFullSync();
-                          _checkNetworkAndLoad();
-                        },
-                        icon: const Icon(Icons.card_membership_rounded, size: 18),
-                        label: Text(
-                          expired ? "Renouveler" : "Abonnement",
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          if (Droits.peutUn(const [Droits.reglages, Droits.business])) PopupMenuButton<String>(
-                            onSelected: (val) => _handleMenuAction(val, s),
-                            itemBuilder: (context) => [
-                              const PopupMenuItem(
-                                value: 'edit',
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.edit_rounded, color: AppColors.primary, size: 18),
-                                    SizedBox(width: 8),
-                                    Text("Modifier"),
-                                  ],
-                                ),
-                              ),
-                              if (Droits.peut(Droits.business)) PopupMenuItem(
-                                value: active ? 'deactivate' : 'activate',
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      active ? Icons.block_rounded : Icons.check_circle_rounded,
-                                      color: active ? AppColors.danger : AppColors.success,
-                                      size: 18,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text(active ? "Désactiver" : "Activer"),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: expired ? AppColors.muted : AppColors.primary,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                              elevation: 0,
-                            ),
-                            onPressed: expired ? null : () => _navigateToAdmin(s),
-                            child:
-                                const Text("Gérer", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    _pastille(active ? 'Actif' : 'Inactif', active ? AppColors.successSoft : AppColors.dangerSoft,
+                        active ? AppColors.success : AppColors.danger),
+                    if (abonnement != null) _pastille(abonnement.$1, abonnement.$2, abonnement.$3),
+                  ]),
+                ]),
               ),
+              if (Droits.peutUn(const [Droits.reglages, Droits.business]))
+                PopupMenuButton<String>(
+                  tooltip: "Plus d'actions",
+                  onSelected: (val) => _handleMenuAction(val, s),
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: 'edit',
+                      child: Row(children: [
+                        Icon(Icons.edit_rounded, color: AppColors.primary, size: 18),
+                        SizedBox(width: 8),
+                        Text("Modifier"),
+                      ]),
+                    ),
+                    if (Droits.peut(Droits.business))
+                      PopupMenuItem(
+                        value: active ? 'deactivate' : 'activate',
+                        child: Row(children: [
+                          Icon(active ? Icons.block_rounded : Icons.check_circle_rounded,
+                              color: active ? AppColors.danger : AppColors.success, size: 18),
+                          const SizedBox(width: 8),
+                          Text(active ? "Désactiver" : "Activer"),
+                        ]),
+                      ),
+                  ],
+                  icon: const Icon(Icons.more_vert_rounded, color: AppColors.muted),
+                ),
+            ]),
+            if (jour != null && !expired) ...[
+              const SizedBox(height: 14),
+              Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(color: AppColors.surfaceAlt, borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  _chiffre("Aujourd'hui", fcfa(jour['ventes']), '${jour['nombreVentes']} vente(s)'),
+                  _chiffre('Encaissé', fcfa(jour['encaisse']), null),
+                  _chiffre('À recouvrer', fcfa(jour['totalNonRegle']), null,
+                      couleur: ((jour['totalNonRegle'] as num?) ?? 0) > 0 ? AppColors.warning : null),
+                ]),
+              ),
+            ],
+            if (expired) ...[
+              const SizedBox(height: 12),
+              Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(10)),
+                child: const Row(children: [
+                  Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(child: Text("Abonnement expiré : renouvelez-le pour gérer ce business.",
+                      style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600))),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Row(children: [
+                if (Droits.peut(Droits.business)) ...[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: expired ? AppColors.danger : AppColors.inkSoft,
+                        side: BorderSide(color: expired ? AppColors.danger : AppColors.border),
+                        minimumSize: const Size.fromHeight(46),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: () => _changerAbonnement(s, id),
+                      icon: const Icon(Icons.card_membership_rounded, size: 18),
+                      label: Text(expired ? "Renouveler" : "Abonnement", style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      disabledBackgroundColor: AppColors.border,
+                      minimumSize: const Size.fromHeight(46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: expired ? null : () => _navigateToAdmin(s),
+                    icon: const Icon(Icons.dashboard_customize_rounded, size: 18),
+                    label: const Text("Gérer", style: TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ]),
             ),
-          ],
+          ]),
         ),
       ),
     );
   }
+
+  Widget _chiffre(String libelle, String valeur, String? detail, {Color? couleur}) => Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(libelle, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+          const SizedBox(height: 2),
+          FittedBox(child: Text(valeur, style: TextStyle(fontWeight: FontWeight.w800, color: couleur ?? AppColors.ink))),
+          if (detail != null) Text(detail, style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+        ]),
+      );
 }
