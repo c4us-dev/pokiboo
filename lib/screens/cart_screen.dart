@@ -1,16 +1,10 @@
 import 'package:pokiboo/services/droits.dart';
-import 'dart:convert';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/utils/format.dart';
-import 'dart:io';
 
-import 'package:pokiboo/services/customer_service.dart';
-import 'package:pokiboo/services/database/database_helper.dart';
-import 'package:pokiboo/services/network_checker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 import '../providers/cart_provider.dart';
 import '../services/payment_mode_service.dart';
 import '../widgets/payment_logo.dart';
@@ -77,14 +71,14 @@ class _CartScreenState extends State<CartScreen> {
     });
   }
 
-  Future<void> _processOrder(BuildContext context, CartProvider cart, String modePaiement, String phone, String name, bool isPaye) async {
+  Future<void> _processOrder(BuildContext context, CartProvider cart, String modePaiement, String name, bool isPaye) async {
     final CommandService commandService = CommandService();
     final String commandId = "CMD-${DateTime.now().millisecondsSinceEpoch}-$_currentStructureId";
 
     final commandRequest = CommandRequest(
       id: commandId,
       customerName: name,
-      customerNum: phone, // Numéro transmis pour le backend
+      customerNum: null,
       totalAmount: cart.totalAmount,
       paymentMethod: modePaiement,
       codeStructure: _currentStructureId,
@@ -110,12 +104,6 @@ class _CartScreenState extends State<CartScreen> {
       if (context.mounted) {
         Navigator.pop(context); // Fermer le loader
         if (success) {
-
-          // 💥 REMPLACEMENT : Utilisation du module centralisé dans DatabaseHelper
-          // On ne crédite les points immédiatement que si la commande est payée (isPaye == true)
-          if (isPaye) {
-            await DatabaseHelper().addLoyaltyPointsOffline(phone, cart.totalAmount, _currentStructureId);
-          }
 
           cart.clearCart();
           ScaffoldMessenger.of(context).showSnackBar(
@@ -217,7 +205,8 @@ class _CartScreenState extends State<CartScreen> {
                   onPressed: () => showDialog(
                     context: context,
                     builder: (_) => CustomerDialog(
-                      onValidated: (p, n) => _processOrder(context, cart, "PENDING", p, n, false),
+                      nomObligatoire: true,
+                      onValidated: (n) => _processOrder(context, cart, "PENDING", n, false),
                     ),
                   ),
                   child: const Text("COMMANDER"),
@@ -267,7 +256,7 @@ class _CartScreenState extends State<CartScreen> {
                         showDialog(
                           context: context,
                           builder: (_) => CustomerDialog(
-                            onValidated: (p, n) => _processOrder(context, cart, m.nom, p, n, true),
+                            onValidated: (n) => _processOrder(context, cart, m.nom, n, true),
                           ),
                         );
                       },
@@ -283,171 +272,35 @@ class _CartScreenState extends State<CartScreen> {
   }
 }
 
+/// Nom du client. Le numéro n'est pas demandé tant que les points clients ne sont pas proposés.
 class CustomerDialog extends StatefulWidget {
-  final Function(String phone, String name) onValidated;
-  const CustomerDialog({super.key, required this.onValidated});
+  final Function(String name) onValidated;
+  /// Obligatoire pour une commande non réglée : il faut savoir qui doit payer.
+  final bool nomObligatoire;
+  const CustomerDialog({super.key, required this.onValidated, this.nomObligatoire = false});
 
   @override
   State<CustomerDialog> createState() => _CustomerDialogState();
 }
 
 class _CustomerDialogState extends State<CustomerDialog> {
-  final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
-  final DatabaseHelper _dbHelper = DatabaseHelper();
-  final FocusNode _phoneFocusNode = FocusNode();
-
-  bool _isSearching = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _phoneFocusNode.addListener(_onPhoneFocusChange);
-  }
+  String? _erreur;
 
   @override
   void dispose() {
-    _phoneFocusNode.removeListener(_onPhoneFocusChange);
-    _phoneFocusNode.dispose();
-    _phoneController.dispose();
     _nameController.dispose();
     super.dispose();
   }
 
-  void _onPhoneFocusChange() {
-    if (!_phoneFocusNode.hasFocus) {
-      _searchCustomerOffline(_phoneController.text);
+  void _valider() {
+    final name = _nameController.text.trim();
+    if (widget.nomObligatoire && name.isEmpty) {
+      setState(() => _erreur = "Indiquez le nom du client");
+      return;
     }
-  }
-
-  Future<void> _searchCustomerOffline(String phone) async {
-    final cleanPhone = phone.trim();
-    if (cleanPhone.length < 8) return;
-
-    setState(() => _isSearching = true);
-
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final structure = prefs.getString('selected_structure_id') ?? prefs.getString('codeStructure');
-      final client = await _dbHelper.getCustomerByNumCustLocal(cleanPhone, structure);
-
-      if (client != null) {
-        final customerName = client['customerName'] ?? '';
-        setState(() {
-          _nameController.text = customerName;
-        });
-        debugPrint("👤 [OFFLINE] Client trouvé : $customerName");
-      }
-    } catch (e) {
-      debugPrint("⚠️ Erreur recherche locale du client : $e");
-    } finally {
-      if (mounted) setState(() => _isSearching = false);
-    }
-  }
-
-  Future<void> _saveOrUpdateCustomer(String phone, String name) async {
-    final CustomerService customerService = CustomerService();
-    final db = await _dbHelper.database;
-
-    final prefs = await SharedPreferences.getInstance();
-    final String codeStructure = prefs.getString('selected_structure_id') ??
-        prefs.getString('codeStructure') ?? '';
-
-    // Fiche du client dans cette boutique uniquement (ses points ailleurs ne comptent pas ici)
-    final existing = await db.query(
-      'customers',
-      where: 'numCust = ? AND codeStructure = ?',
-      whereArgs: [phone, codeStructure],
-      limit: 1,
-    );
-
-    String customerId;
-    int currentVersion = 1;
-    String currentSegment = 'STANDARD';
-    num currentPoints = 0;
-
-    if (existing.isNotEmpty) {
-      customerId = existing.first['id'] as String;
-      currentVersion = ((existing.first['version'] as int?) ?? 0) + 1;
-      currentSegment = (existing.first['segment'] as String?) ?? 'STANDARD';
-      currentPoints = (existing.first['nombreDePoints'] as num?) ?? 0;
-    } else {
-      customerId = "CUST-${DateTime.now().millisecondsSinceEpoch}";
-    }
-
-    final customerPayload = {
-      'id': customerId,
-      'numCust': phone,
-      'codePin': null,
-      'customerName': name,
-      'codeStructure': codeStructure,
-      'segment': currentSegment,
-      'nombreDePoints': currentPoints,
-      'createdDate': existing.isNotEmpty
-          ? (existing.first['createdDate'] ?? DateTime.now().toIso8601String())
-          : DateTime.now().toIso8601String(),
-      'version': currentVersion,
-      'isSynced': 0,
-    };
-
-    // 1. Sauvegarde locale immédiate
-    await _dbHelper.saveCustomerLocal(customerPayload);
-
-    // 2. Traitement d'envoi API / File de synchro
-    try {
-      bool isOnline = await NetworkChecker.isBackendAccessible();
-      if (isOnline) {
-        if (existing.isNotEmpty) {
-          await customerService.updateCustomer(customerPayload);
-        } else {
-          await customerService.createCustomer(customerPayload);
-        }
-        await db.update('customers', {'isSynced': 1}, where: 'id = ?', whereArgs: [customerId]);
-        debugPrint("✅ Client $name ($phone) mis à jour/créé et synchronisé.");
-      } else {
-        await _addToSyncQueue(db, customerId, customerPayload, existing.isNotEmpty);
-      }
-    } catch (e) {
-      debugPrint("⚠️ API indisponible. Mise en file d'attente locale : $e");
-      await _addToSyncQueue(db, customerId, customerPayload, existing.isNotEmpty);
-    }
-  }
-
-  Future<void> _addToSyncQueue(Database db, String customerId, Map<String, dynamic> payload, bool isUpdate) async {
-    final String actionType = isUpdate ? 'UPDATE' : 'INSERT';
-
-    final existingQueue = await db.query(
-      'sync_queue',
-      where: "entityId = ? AND tableName = 'customers' AND status = ?",
-      whereArgs: [customerId, 'PENDING'],
-    );
-
-    if (existingQueue.isNotEmpty) {
-      // Un client créé hors ligne et pas encore envoyé reste une création (INSERT),
-      // sinon le serveur recevrait une mise à jour d'un client qu'il ne connaît pas.
-      final bool dejaCreation = existingQueue.first['action'] == 'INSERT';
-      await db.update(
-        'sync_queue',
-        {
-          'action': dejaCreation ? 'INSERT' : actionType,
-          'data': jsonEncode(payload),
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
-        },
-        where: 'id = ?',
-        whereArgs: [existingQueue.first['id']],
-      );
-    } else {
-      await db.insert('sync_queue', {
-        'tableName': 'customers',
-        'action': actionType,
-        'entityId': customerId,
-        'data': jsonEncode(payload),
-        'status': 'PENDING',
-        'timestamp': DateTime.now().millisecondsSinceEpoch,
-      });
-    }
-
-    debugPrint("📥 [SYNC QUEUE] Client $customerId ajouté/mis à jour en file d'attente ($actionType).");
+    Navigator.pop(context);
+    widget.onValidated(name);
   }
 
   @override
@@ -465,41 +318,24 @@ class _CustomerDialogState extends State<CustomerDialog> {
               child: Icon(Icons.person, size: 40, color: AppColors.primary),
             ),
             const SizedBox(height: 15),
-            const Text("Informations Client", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const Text("Client", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
-
-            TextField(
-              controller: _phoneController,
-              focusNode: _phoneFocusNode,
-              keyboardType: TextInputType.phone,
-              textInputAction: TextInputAction.next,
-              decoration: InputDecoration(
-                labelText: "Téléphone",
-                hintText: "Ex: 70000000",
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                prefixIcon: const Icon(Icons.phone),
-                suffixIcon: _isSearching
-                    ? const Padding(
-                  padding: EdgeInsets.all(12.0),
-                  child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary)),
-                )
-                    : null,
-              ),
-            ),
-            const SizedBox(height: 15),
-
             TextField(
               controller: _nameController,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _valider(),
+              onChanged: (_) { if (_erreur != null) setState(() => _erreur = null); },
               decoration: InputDecoration(
-                labelText: "Nom complet",
+                labelText: widget.nomObligatoire ? "Nom du client" : "Nom du client (facultatif)",
                 hintText: "Nom du client",
+                errorText: _erreur,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 prefixIcon: const Icon(Icons.person),
               ),
             ),
             const SizedBox(height: 25),
-
             SizedBox(
               width: double.infinity,
               height: 50,
@@ -508,26 +344,7 @@ class _CustomerDialogState extends State<CustomerDialog> {
                   backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                onPressed: () async {
-                  FocusScope.of(context).unfocus();
-
-                  final phone = _phoneController.text.trim();
-                  final name = _nameController.text.trim();
-
-                  if (phone.isNotEmpty && name.isNotEmpty) {
-                    // 1. Afficher un mini-loader ou bloquer la double validation
-                    setState(() => _isSearching = true);
-
-                    // 2. Await impératif pour écrire en base avant de dépiler l'écran
-                    await _saveOrUpdateCustomer(phone, name);
-
-                    if (mounted) {
-                      setState(() => _isSearching = false);
-                      Navigator.pop(context); // Fermer le modal
-                      widget.onValidated(phone, name); // Déclencher la commande avec le bon nom
-                    }
-                  }
-                },
+                onPressed: _valider,
                 child: const Text("VALIDER", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
               ),
             )
