@@ -8,7 +8,8 @@ import 'stock_alert_screen.dart';
 import '../services/depense_service.dart';
 import '../services/structure_service.dart';
 import '../models/structure_model.dart';
-import 'dashboard_screen.dart';
+import 'tableau_de_bord_screen.dart';
+import 'paie_screen.dart';
 import 'mini_dashboard_screen.dart';
 import 'structure_categories_screen.dart';
 import 'payment_modes_screen.dart';
@@ -98,11 +99,11 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 icon: Icons.bar_chart_rounded,
                 color: const Color(0xFF546E7A),
                 title: "Tableau de bord",
-                subtitle: "Analyse globale et rapports",
+                subtitle: "Ventes, encaissements, paie et équipe",
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => DashboardScreen(structureId: widget.structureId),
+                    builder: (_) => TableauDeBordScreen(structureId: widget.structureId, structureName: widget.structureName),
                   ),
                 ),
               ),
@@ -147,6 +148,22 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 title: "Dépenses",
                 subtitle: "Enregistrer une sortie",
                 onTap: () => _showAddExpenseDialog(context),
+              ),
+
+            // 🔹 Paie : salaire de base + ristourne des employés
+            if (isSubValid && Droits.peut(Droits.paie))
+              _buildMenuTile(
+                context,
+                icon: Icons.account_balance_rounded,
+                color: const Color(0xFF16A34A),
+                title: "Paie des employés",
+                subtitle: "Payer salaires et ristournes, reçus de paie",
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PaieScreen(structureId: widget.structureId, structureName: widget.structureName),
+                  ),
+                ),
               ),
 
             // 🔹 Catégories et produits
