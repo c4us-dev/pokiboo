@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:pokiboo/services/api_http.dart' as http;
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 import '../models/command_request.dart';
 import 'database/database_helper.dart';
@@ -149,7 +150,19 @@ class CommandService {
   /// Règlement d'un crédit client (Mode Hybride : Serveur + File d'attente locale)
   ///
   ///
-  Future<bool> settleCredit(String commandId, double amountPaid, String paymentMethod) async {
+  /// Règlement d'une commande non réglée. [codeValidation] : QR du caissier scanné par le vendeur
+  /// (déjà vérifié sur le téléphone) ; [regleParNom] : nom du caissier, affiché tout de suite hors connexion.
+  Future<bool> settleCredit(String commandId, double amountPaid, String paymentMethod,
+      {String? codeValidation, String? regleParNom}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getString('userId');
+    final corps = {
+      "amountPaid": amountPaid,
+      "paymentMethod": paymentMethod,
+      if (userId != null) "userId": userId,
+      if (codeValidation != null) "codeValidation": codeValidation,
+    };
+    final nom = regleParNom ?? (codeValidation == null ? prefs.getString('userName') : null);
     bool serverIsUp = await NetworkChecker.isBackendAccessible();
     bool onlineSuccess = false;
 
@@ -159,15 +172,13 @@ class CommandService {
         final response = await http.put(
           Uri.parse('$baseUrl/command/settle/$commandId'),
           headers: {"Content-Type": "application/json"},
-          body: jsonEncode({
-            "amountPaid": amountPaid,
-            "paymentMethod": paymentMethod
-          }),
+          body: jsonEncode(corps),
         ).timeout(const Duration(seconds: 5));
 
         onlineSuccess = (response.statusCode == 200);
         if (onlineSuccess) {
-          await _dbHelper.applySettlementLocal(commandId, amountPaid, paymentMethod);
+          await _dbHelper.applySettlementLocal(commandId, amountPaid, paymentMethod,
+              regleParNom: nom, valideParQr: codeValidation != null);
           return true;
         }
       } catch (e) {
@@ -182,9 +193,10 @@ class CommandService {
           'UPDATE',
           'commands',
           commandId,
-          {'amountPaid': amountPaid, 'paymentMethod': paymentMethod, 'status': 'SETTLED'}
+          {...corps, 'status': 'SETTLED'}
       );
-      await _dbHelper.applySettlementLocal(commandId, amountPaid, paymentMethod);
+      await _dbHelper.applySettlementLocal(commandId, amountPaid, paymentMethod,
+          regleParNom: nom, valideParQr: codeValidation != null);
       return true; // On retourne true pour que l'interface confirme l'action
     }
 

@@ -223,8 +223,9 @@ class _CartScreenState extends State<CartScreen> {
                   child: const Text("COMMANDER"),
                 ),
               ),
-              if (Droits.peut(Droits.venteCredit)) const SizedBox(width: 12),
-              Expanded(
+              if (Droits.peut(Droits.venteCredit) && Droits.peut(Droits.caisse)) const SizedBox(width: 12),
+              // PAYER : droit « Encaisser » ; COMMANDER : droit « Vente à crédit » (commande non réglée)
+              if (Droits.peut(Droits.caisse)) Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
                   onPressed: () => _afficherChoixPaiement(context, cart),

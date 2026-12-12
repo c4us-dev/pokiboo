@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import '../services/command_service.dart';
+import '../services/code_validation.dart';
+import 'scanner_screen.dart';
 import '../services/payment_mode_service.dart';
 import '../services/receipt_service.dart';
 import '../services/database/database_helper.dart';
@@ -30,6 +32,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   List<dynamic> filteredOrders = [];
   bool isLoading = true;
   String activeFilter = "TOUS";
+  String? _monId;
 
   // Initialisation par défaut à la date du jour (sans l'heure pour comparer proprement les dates)
   DateTime? selectedDate = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
@@ -45,13 +48,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
   int get _pendingOrdersCount {
     return allOrders.where((order) {
       String status = (order['status'] ?? 'PENDING').toString().toUpperCase();
-      return status == 'PENDING';
+      return status == 'PENDING' && (Droits.peut(Droits.ventesHistorique) || order['userId'] == _monId);
     }).length;
   }
 
   Future<void> _fetchOrders() async {
     final prefs = await SharedPreferences.getInstance();
     final structureId = prefs.getString('selected_structure_id') ?? "";
+    _monId = prefs.getString('userId');
 
     if (structureId.isEmpty) {
       if (mounted) setState(() => isLoading = false);
@@ -71,6 +75,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
     // 2. SYNCHRONISATION EN ARRIÈRE-PLAN
     if (await NetworkChecker.isBackendAccessible()) {
       try {
+        // Caissiers de la boutique : pour vérifier leur code QR même sans connexion plus tard
+        CodeValidation.actualiser(structureId);
         final remoteData = await _commandService.getCommandsByStructure(structureId);
         await _dbHelper.syncCommandsLocal(remoteData);
 
@@ -117,7 +123,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
     }
   }
 
-  Future<void> _showSettleDialog(dynamic order) async {
+  /// [parQr] : vendeur sans le droit Encaisser ; le règlement n'est enregistré qu'après le scan
+  /// du code QR d'un caissier, vérifié sur le téléphone (fonctionne sans connexion).
+  Future<void> _showSettleDialog(dynamic order, {bool parQr = false}) async {
     final rawAmount = order['totalCredit'] ?? 0;
     final double maxAmount = (rawAmount is num) ? rawAmount.toDouble() : 0.0;
     final TextEditingController amountController = TextEditingController(text: maxAmount.toString());
@@ -133,9 +141,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: const Text("Régler le crédit"),
+          title: Text(parQr ? "Faire valider par le caissier" : "Régler la commande"),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             Text("Total dû : ${fcfa(maxAmount)}"),
+            if (parQr) ...[
+              const SizedBox(height: 8),
+              Text("Après « Scanner », visez le code QR du caissier qui a reçu le paiement.",
+                  style: TextStyle(color: AppColors.muted, fontSize: 13)),
+            ],
             const SizedBox(height: 15),
             TextField(controller: amountController, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: "Montant", border: OutlineInputBorder())),
             const SizedBox(height: 15),
@@ -151,17 +164,51 @@ class _OrdersScreenState extends State<OrdersScreen> {
               double? amount = double.tryParse(amountController.text);
               if (amount != null && amount > 0) {
                 Navigator.pop(context);
-                bool success = await _commandService.settleCredit(order['id'], amount, selectedPaymentMethod);
+                Validateur? caissier;
+                String? code;
+                if (parQr) {
+                  code = await _scannerCaissier(prefs.getString('selected_structure_id') ?? '');
+                  if (code == null) return;
+                  caissier = await CodeValidation.verifier(code, prefs.getString('selected_structure_id') ?? '');
+                  if (caissier == null) {
+                    _message(await CodeValidation.connus(prefs.getString('selected_structure_id') ?? '')
+                        ? "Code QR non reconnu : il faut le code d'un caissier de cette boutique."
+                        : "Liste des caissiers inconnue : ouvrez cet écran une fois avec la connexion.");
+                    return;
+                  }
+                }
+                bool success = await _commandService.settleCredit(order['id'], amount, selectedPaymentMethod,
+                    codeValidation: code, regleParNom: caissier?.nom);
                 if (success) {
+                  if (caissier != null) _message("Commande validée par ${caissier.nom}.", ok: true);
                   await _printReceipt(order, reglement: amount, modeReglement: selectedPaymentMethod);
                   await _fetchOrders();
                 }
               }
-            }, child: const Text("Valider")),
+            }, child: Text(parQr ? "Scanner" : "Valider")),
           ],
         ),
       ),
     );
+  }
+
+  /// Ouvre la caméra ; renvoie le texte du code lu (null si abandon).
+  Future<String?> _scannerCaissier(String structureId) async {
+    if (await NetworkChecker.isBackendAccessible()) await CodeValidation.actualiser(structureId);
+    if (!mounted) return null;
+    return Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ScannerScreen(
+            titre: "Code QR du caissier",
+            consigne: "Visez le code QR du caissier (Mon profil > Mon code QR)",
+          )),
+    );
+  }
+
+  void _message(String texte, {bool ok = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(texte), backgroundColor: ok ? AppColors.success : AppColors.danger));
   }
 
   void _applyFilters() {
@@ -185,7 +232,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
         String status = (order['status'] ?? 'PENDING').toString().toUpperCase();
         bool matchesStatus = activeFilter == "TOUS" || status == activeFilter;
 
-        return matchesSearch && matchesDate && matchesStatus;
+        // Sans le droit « Consulter les ventes » : seulement ses propres commandes
+        final bool visible = Droits.peut(Droits.ventesHistorique) || order['userId'] == _monId;
+
+        return visible && matchesSearch && matchesDate && matchesStatus;
       }).toList();
     });
   }
@@ -214,7 +264,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text("Ventes"),
           Text(
-            _pendingOrdersCount > 0 ? "$_pendingOrdersCount à crédit en attente" : (widget.structureName ?? ""),
+            _pendingOrdersCount > 0 ? "$_pendingOrdersCount non réglée(s) en attente" : (widget.structureName ?? ""),
             style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
@@ -351,7 +401,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
 
   static String _libelleStatut(String s) => switch (s) {
         'COMPLETED' => 'Payée',
-        'PENDING' => 'À crédit',
+        'PENDING' => 'Non réglée',
         'CANCELLED' => 'Annulée',
         _ => s,
       };
@@ -393,7 +443,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(order['customerName'] ?? "Inconnu", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text(order['orderDate'] != null ? DateFormat('dd MMM yyyy HH:mm').format(DateTime.parse(order['orderDate'])) : "", style: TextStyle(color: AppColors.muted))
+                    Text(order['orderDate'] != null ? DateFormat('dd MMM yyyy HH:mm').format(DateTime.parse(order['orderDate'])) : "", style: TextStyle(color: AppColors.muted)),
+                    if (order['regleParNom'] != null)
+                      Text("Encaissée par ${order['regleParNom']}${order['valideParQr'] == true ? ' (QR)' : ''}",
+                          style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                    if (order['validationSignalee'] == true)
+                      const Text("Code QR refusé à la synchronisation : à vérifier",
+                          style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
@@ -411,7 +467,10 @@ class _OrdersScreenState extends State<OrdersScreen> {
             runSpacing: 8,
             children: [
               OutlinedButton.icon(onPressed: () => _printReceipt(order), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
-              if (status == 'PENDING' && Droits.peut(Droits.creditRegler)) FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
+              if (status == 'PENDING' && Droits.peut(Droits.caisse)) FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
+              // Vendeur sans droit Encaisser : sa commande passe à « réglée » avec le QR du caissier
+              if (status == 'PENDING' && !Droits.peut(Droits.caisse) && Droits.peut(Droits.venteCredit) && order['userId'] == _monId)
+                FilledButton.icon(onPressed: () => _showSettleDialog(order, parQr: true), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.qr_code_scanner, size: 16), label: const Text("Faire valider")),
               if (status != 'CANCELLED' && Droits.peut(Droits.venteAnnuler)) OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
             ],
           ),

@@ -5,8 +5,11 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 class ScannerScreen extends StatefulWidget {
   // Mode : true pour enregistrer un produit (BD), false pour ajouter au panier
   final bool isForRegistration;
+  /// Titre et consigne propres (ex. scan du code QR du caissier).
+  final String? titre;
+  final String? consigne;
 
-  const ScannerScreen({super.key, this.isForRegistration = false});
+  const ScannerScreen({super.key, this.isForRegistration = false, this.titre, this.consigne});
 
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
@@ -31,7 +34,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          widget.isForRegistration ? "Scanner pour Enregistrer" : "Scanner un produit",
+          widget.titre ?? (widget.isForRegistration ? "Scanner pour Enregistrer" : "Scanner un produit"),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.white,
@@ -106,8 +109,8 @@ class _ScannerScreenState extends State<ScannerScreen> {
                 color: Colors.black54,
                 borderRadius: BorderRadius.circular(30),
               ),
-              child: const Text(
-                "Placez le code QR ou le code-barres dans le viseur",
+              child: Text(
+                widget.consigne ?? "Placez le code QR ou le code-barres dans le viseur",
                 style: TextStyle(color: Colors.white, fontSize: 14),
                 textAlign: TextAlign.center,
               ),

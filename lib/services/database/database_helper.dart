@@ -12,7 +12,7 @@ class DatabaseHelper {
   static Database? _database;
 
   // Version globale de la base de données (Passage en v5 pour intégrer les règles de fidélité et segments)
-  static const int _dbVersion = 8;
+  static const int _dbVersion = 9;
 
   factory DatabaseHelper() => _instance;
 
@@ -142,6 +142,17 @@ class DatabaseHelper {
         debugPrint(" [DB MIGRATION WARNING] commands.pointsAttribues : $e");
       }
     }
+
+    // Migration de v8 vers v9 : règlement validé par le code QR du caissier
+    if (oldVersion < 9) {
+      for (final col in ['regleParNom TEXT', 'valideParQr INTEGER', 'validationSignalee INTEGER']) {
+        try {
+          await db.execute('ALTER TABLE commands ADD COLUMN $col');
+        } catch (e) {
+          debugPrint(" [DB MIGRATION WARNING] commands.$col : $e");
+        }
+      }
+    }
   }
 
   /// Insère la ligne, ou met à jour seulement les colonnes fournies si elle existe déjà.
@@ -246,7 +257,7 @@ class DatabaseHelper {
         '''CREATE TABLE products (id TEXT PRIMARY KEY, productName TEXT, productPrice REAL, prixAchat REAL, productDescription TEXT, productQte REAL, stockAlert REAL, productQrCode TEXT, codeStructure TEXT, categoryId TEXT, isActive INTEGER, lastUpdated TEXT, photoPath TEXT, version INTEGER, deleted INTEGER DEFAULT 0)''');
 
     await db.execute(
-        '''CREATE TABLE commands (id TEXT PRIMARY KEY, customerName TEXT, status TEXT, totalAmount REAL, totalCredit REAL, codeStructure TEXT, paymentMethod TEXT, orderDate TEXT, lastUpdated TEXT, version INTEGER, deleted INTEGER DEFAULT 0, isSynced INTEGER DEFAULT 0, userName TEXT, userId TEXT, customerNum TEXT, pointsAttribues REAL)''');
+        '''CREATE TABLE commands (id TEXT PRIMARY KEY, customerName TEXT, status TEXT, totalAmount REAL, totalCredit REAL, codeStructure TEXT, paymentMethod TEXT, orderDate TEXT, lastUpdated TEXT, version INTEGER, deleted INTEGER DEFAULT 0, isSynced INTEGER DEFAULT 0, userName TEXT, userId TEXT, customerNum TEXT, pointsAttribues REAL, regleParNom TEXT, valideParQr INTEGER, validationSignalee INTEGER)''');
 
     await db.execute('''
       CREATE TABLE customers (
@@ -574,6 +585,9 @@ class DatabaseHelper {
             if (cmd['userId'] != null) 'userId': cmd['userId']?.toString(),
             if (cmd['customerNum'] != null) 'customerNum': cmd['customerNum']?.toString(),
             if (cmd['pointsAttribues'] is num) 'pointsAttribues': (cmd['pointsAttribues'] as num).toDouble(),
+            if (cmd['regleParNom'] != null) 'regleParNom': cmd['regleParNom'],
+            if (cmd['valideParQr'] != null) 'valideParQr': _parseBool(cmd['valideParQr']),
+            if (cmd['validationSignalee'] != null) 'validationSignalee': _parseBool(cmd['validationSignalee']),
             'lastUpdated': cmd['lastUpdated'] ?? DateTime.now().toIso8601String(),
             'version': cmd['version'] ?? 0,
             'deleted': _parseBool(cmd['deleted']),
@@ -642,6 +656,7 @@ class DatabaseHelper {
         c.id AS cmd_id, c.customerName, c.status, c.totalAmount, c.totalCredit, 
         c.codeStructure, c.paymentMethod, c.orderDate, c.lastUpdated, c.version, 
         c.deleted, c.isSynced, c.userName, c.userId, c.customerNum, c.pointsAttribues,
+        c.regleParNom, c.valideParQr, c.validationSignalee,
         cl.id AS line_id, cl.productId, cl.productName, cl.quantity, cl.unitPrice
       FROM commands c
       LEFT JOIN command_lines cl ON c.id = cl.commandId
@@ -672,6 +687,9 @@ class DatabaseHelper {
           'userId': row['userId'],
           'customerNum': row['customerNum'],
           'pointsAttribues': row['pointsAttribues'],
+          'regleParNom': row['regleParNom'],
+          'valideParQr': row['valideParQr'] == 1,
+          'validationSignalee': row['validationSignalee'] == 1,
           'items': <Map<String, dynamic>>[],
         };
       }
@@ -801,7 +819,8 @@ class DatabaseHelper {
         where: 'id = ?', whereArgs: [commandId]);
   }
 
-  Future<void> applySettlementLocal(String commandId, double amountPaid, String paymentMethod) async {
+  Future<void> applySettlementLocal(String commandId, double amountPaid, String paymentMethod,
+      {String? regleParNom, bool valideParQr = false}) async {
     final db = await database;
     final rows = await db.query('commands', where: 'id = ?', whereArgs: [commandId], limit: 1);
     if (rows.isEmpty) return;
@@ -814,6 +833,8 @@ class DatabaseHelper {
         'totalCredit': credit - paye,
         'totalAmount': total + paye,
         'paymentMethod': paymentMethod,
+        if (regleParNom != null) 'regleParNom': regleParNom,
+        'valideParQr': valideParQr ? 1 : 0,
         if (credit - paye <= 0) 'status': 'COMPLETED',
         'lastUpdated': DateTime.now().toIso8601String(),
       },

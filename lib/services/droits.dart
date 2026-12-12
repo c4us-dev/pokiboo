@@ -13,7 +13,6 @@ class Droits {
   static const caisse = 'CAISSE';
   static const venteCredit = 'VENTE_CREDIT';
   static const ventesHistorique = 'VENTES_HISTORIQUE';
-  static const creditRegler = 'CREDIT_REGLER';
   static const venteAnnuler = 'VENTE_ANNULER';
   static const stockVoir = 'STOCK_VOIR';
   static const stock = 'STOCK';
@@ -36,6 +35,9 @@ class Droits {
   static bool peut(String code) => _actuels.contains(code);
 
   static bool peutUn(Iterable<String> codes) => codes.any(_actuels.contains);
+
+  /// Peut remplir un panier : bouton PAYER (Encaisser) ou COMMANDER (Vente à crédit).
+  static bool get vendre => peutUn(const [caisse, venteCredit]);
 
   /// Lit les droits du profil connecté depuis le téléphone.
   static Future<void> charger() async {
@@ -87,7 +89,7 @@ class Droits {
   /// Avant la gestion des profils par le super-admin : mêmes accès qu'avant (comme le web).
   static Set<String> _historiques(String? profil) {
     final p = (profil ?? '').toLowerCase();
-    const vente = {caisse, venteCredit, ventesHistorique, creditRegler, stockVoir};
+    const vente = {caisse, venteCredit, ventesHistorique, stockVoir};
     const gestion = {...vente, stock, catalogue, depenses, tableauBord};
     const admin = {...gestion, venteAnnuler, equipe, reglages};
     // Propriétaire : « Administrateur » (anciennement « Super admin ») ; membre « Gérant »
