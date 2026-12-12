@@ -1,7 +1,10 @@
+import 'package:barcode_widget/barcode_widget.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/code_validation.dart';
+import '../services/droits.dart';
 import '../services/fidelite_service.dart';
 import '../services/photo_profil.dart';
 import '../widgets/form_kit.dart';
@@ -28,6 +31,8 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
   bool _chargement = true;
   String? _photo;
   bool _envoiPhoto = false;
+  /// Code QR de validation (droit Encaisser) ; null : pas de code.
+  String? _codeQr;
 
   @override
   void initState() {
@@ -44,7 +49,69 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
       _profil = prefs.getString('userProfile') ?? '';
       _telephone = prefs.getString('userPhone') ?? '';
     });
+    await Droits.charger();
+    if (Droits.peut(Droits.caisse) && _userId != null) {
+      final code = await CodeValidation.monCode(_userId!);
+      if (mounted) setState(() => _codeQr = code);
+    }
     await _charger();
+  }
+
+  /// Grand code QR à présenter au vendeur ; « Nouveau code » si le badge est perdu.
+  void _montrerCodeQr() {
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => AlertDialog(
+          title: const Text('Mon code QR de validation', textAlign: TextAlign.center),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              color: Colors.white,
+              padding: const EdgeInsets.all(12),
+              child: BarcodeWidget(barcode: Barcode.qrCode(), data: _codeQr!, width: 230, height: 230),
+            ),
+            const SizedBox(height: 12),
+            Text(_nom, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            const Text(
+              "Le vendeur le scanne pour faire passer sa commande à « réglée », même sans connexion. Ne le partagez qu'avec les vendeurs de la boutique.",
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: AppColors.muted),
+            ),
+          ]),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                final ok = await showDialog<bool>(
+                  context: ctx,
+                  builder: (c) => AlertDialog(
+                    title: const Text('Nouveau code ?'),
+                    content: const Text("L'ancien code (badge imprimé, photo) ne validera plus aucune commande."),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
+                      FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Changer')),
+                    ],
+                  ),
+                );
+                if (ok != true) return;
+                try {
+                  final code = await CodeValidation.monCode(_userId!, nouveau: true);
+                  setDialog(() {});
+                  if (mounted) setState(() => _codeQr = code);
+                } catch (e) {
+                  if (!ctx.mounted) return;
+                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(
+                      content: Text('Connexion nécessaire pour changer le code. ${e is Exception ? '' : e}'),
+                      backgroundColor: AppColors.danger));
+                }
+              },
+              child: const Text('Nouveau code'),
+            ),
+            FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Fermer')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _charger() async {
@@ -140,6 +207,17 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
               onPhoto: _changerPhoto,
               envoiEnCours: _envoiPhoto,
             ),
+            if (_codeQr != null)
+              Material(
+                color: AppColors.surface,
+                child: ListTile(
+                  leading: const Icon(Icons.qr_code_2_rounded, color: AppColors.primary),
+                  title: const Text('Mon code QR de validation', style: TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: const Text('Pour valider les commandes des vendeurs'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _montrerCodeQr,
+                ),
+              ),
             Container(
               color: AppColors.surface,
               child: Row(children: [

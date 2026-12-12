@@ -275,7 +275,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                 ),
               ]
             : [
-                if (Droits.peut(Droits.caisse))
+                if (Droits.vendre)
                   _buildActionButton(Icons.qr_code_scanner_rounded, "Scanner un produit", _scanAndFindProduct),
                 if (Droits.peut(Droits.stockVoir))
                 Badge(
@@ -291,7 +291,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                     );
                   }),
                 ),
-                if (Droits.peut(Droits.ventesHistorique))
+                // Ventes : tout l'historique, ou ses propres commandes pour un vendeur à crédit
+                if (Droits.peutUn(const [Droits.ventesHistorique, Droits.venteCredit]))
                 Badge(
                   isLabelVisible: _pendingOrdersCount > 0,
                   offset: const Offset(-4, 4),
@@ -326,7 +327,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                 const SizedBox(width: 4),
               ],
       ),
-      floatingActionButton: isTrulyEmpty || !Droits.peut(Droits.caisse) ? null : _buildCartBadge(),
+      floatingActionButton: isTrulyEmpty || !Droits.vendre ? null : _buildCartBadge(),
       body: SafeArea(
         child: isLoading
             ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -694,7 +695,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                               elevation: 0,
                             ),
                             // Sans le droit de vendre, la fiche reste consultable
-                            onPressed: !Droits.peut(Droits.caisse) ? null : () {
+                            onPressed: !Droits.vendre ? null : () {
                               Provider.of<CartProvider>(context, listen: false).addItem(
                                 p['id'].toString(),
                                 p['productName'],

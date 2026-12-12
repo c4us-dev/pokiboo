@@ -170,7 +170,9 @@ class SyncService {
     }
     if (tableName == 'commands' && action == 'UPDATE' && data['status'] == 'SETTLED') {
       return _appel('PUT', "$_commandUrl/settle/$entityId",
-          {'amountPaid': data['amountPaid'], 'paymentMethod': data['paymentMethod']});
+          {'amountPaid': data['amountPaid'], 'paymentMethod': data['paymentMethod'],
+           if (data['userId'] != null) 'userId': data['userId'],
+           if (data['codeValidation'] != null) 'codeValidation': data['codeValidation']});
     }
     if (tableName == 'customers' && (action == 'INSERT' || action == 'UPDATE')) {
       return _appel('POST', action == 'UPDATE' ? "$_customerUrl/update" : _customerUrl, data);
