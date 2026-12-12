@@ -19,12 +19,13 @@ class Droits {
   static const catalogue = 'CATALOGUE';
   static const depenses = 'DEPENSES';
   static const tableauBord = 'TABLEAU_BORD';
+  static const paie = 'PAIE';
   static const equipe = 'EQUIPE';
   static const reglages = 'REGLAGES';
   static const business = 'BUSINESS';
 
   /// Fonctionnalités de l'espace d'administration (bouton « Admin »).
-  static const administration = [stock, catalogue, depenses, tableauBord, equipe, reglages, business];
+  static const administration = [stock, catalogue, depenses, tableauBord, paie, equipe, reglages, business];
 
   static Set<String> _actuels = {};
   static String? _profil;
@@ -91,7 +92,7 @@ class Droits {
     final p = (profil ?? '').toLowerCase();
     const vente = {caisse, venteCredit, ventesHistorique, stockVoir};
     const gestion = {...vente, stock, catalogue, depenses, tableauBord};
-    const admin = {...gestion, venteAnnuler, equipe, reglages};
+    const admin = {...gestion, venteAnnuler, equipe, reglages, paie};
     // Propriétaire : « Administrateur » (anciennement « Super admin ») ; membre « Gérant »
     if (p.contains('super') || p.trim() == 'administrateur') return {...admin, business};
     if (p.contains('admin') || p.contains('gérant') || p.contains('gerant')) return admin;

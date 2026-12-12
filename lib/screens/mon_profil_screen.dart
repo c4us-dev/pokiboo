@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/code_validation.dart';
 import '../services/droits.dart';
 import '../services/fidelite_service.dart';
+import '../services/paie_service.dart';
 import '../services/photo_profil.dart';
 import '../widgets/form_kit.dart';
 import '../theme/app_theme.dart';
@@ -28,6 +29,8 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
   String _telephone = '';
   String? _userId;
   Map<String, dynamic>? _donnees;
+  /// Paiements reçus pour le mois (paie) ; null sans connexion.
+  Map<String, dynamic>? _recu;
   bool _chargement = true;
   String? _photo;
   bool _envoiPhoto = false;
@@ -117,7 +120,10 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
   Future<void> _charger() async {
     if (_userId == null) return setState(() => _chargement = false);
     setState(() => _chargement = true);
-    final m = await _service.monMois(_userId!, mois: DateFormat('yyyy-MM').format(_mois));
+    final cle = DateFormat('yyyy-MM').format(_mois);
+    final resultats = await Future.wait([_service.monMois(_userId!, mois: cle), PaieService().employe(_userId!, cle)]);
+    final m = resultats[0];
+    _recu = resultats[1];
     if (m != null && m.containsKey('userPhoto')) {
       await PhotoProfil.enregistrer(m['userPhoto']?.toString());
       _photo = await PhotoProfil.actuelle();
@@ -259,6 +265,23 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
                   Text(fcfa(m['totalAVerser']), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 ]),
               ),
+              if (_recu != null && ((_recu!['verse'] as num?) ?? 0) > 0) ...[
+                ...((_recu!['paiements'] as List?) ?? []).map((x) {
+                  final d = DateTime.tryParse('${x['datePaiement']}');
+                  return LigneProfil(
+                    icone: Icons.check_circle_outline,
+                    libelle: 'Reçu le ${d == null ? '' : DateFormat('dd/MM').format(d)} · ${x['modePaiement'] ?? ''}',
+                    valeur: fcfa(x['montant']),
+                    pastille: AppColors.successSoft,
+                    couleurPastille: AppColors.success,
+                  );
+                }),
+                LigneProfil(
+                  icone: Icons.hourglass_bottom_rounded,
+                  libelle: 'Reste à recevoir',
+                  valeur: fcfa(((m['totalAVerser'] as num? ?? 0) - (_recu!['verse'] as num)).clamp(0, double.infinity)),
+                ),
+              ],
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 12, 20, 24),
                 child: Text(
