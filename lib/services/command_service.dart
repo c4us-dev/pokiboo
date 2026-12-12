@@ -123,25 +123,40 @@ class CommandService {
   }
 
   /// Annulation d'une commande avec gestion hybride online/offline
-  Future<bool> cancelOrder(String orderId) async {
-    bool onlineSuccess = false;
-    bool serverIsUp = await NetworkChecker.isBackendAccessible();
+  /// Annule une commande. Renvoie null si c'est fait (ou mis en file sans connexion),
+  /// sinon le message du serveur (par exemple : commande déjà payée).
+  Future<String?> cancelOrder(String orderId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getString('userId');
+    final userName = prefs.getString('userName');
+    final corps = {if (userId != null) 'userId': userId};
 
-    if (serverIsUp) {
+    bool onlineSuccess = false;
+    if (await NetworkChecker.isBackendAccessible()) {
       try {
-        final response = await http.put(Uri.parse("$apiUrl/$orderId/cancel")).timeout(const Duration(seconds: 5));
-        onlineSuccess = response.statusCode == 200;
+        final response = await http.put(Uri.parse("$apiUrl/$orderId/cancel"),
+            headers: {'Content-Type': 'application/json'}, body: jsonEncode(corps)).timeout(const Duration(seconds: 5));
+        if (response.statusCode == 200) {
+          onlineSuccess = true;
+        } else if (response.statusCode == 400) {
+          // Refus du serveur (commande payée entre-temps, pas la sienne…) : rien n'est annulé
+          try {
+            return (jsonDecode(utf8.decode(response.bodyBytes))['message'] ?? "Annulation refusée").toString();
+          } catch (_) {
+            return "Annulation refusée";
+          }
+        }
       } catch (_) {}
     }
 
     if (!onlineSuccess) {
-      // Si hors-ligne ou erreur, on place l'annulation dans la file d'attente locale
+      // Hors ligne ou serveur en panne : l'annulation part à la prochaine synchronisation
       if (kDebugMode) print("💾 Annulation mise dans la file d'attente de synchronisation.");
-      await _dbHelper.addToSyncQueue('UPDATE', 'commands', orderId, {'status': 'CANCELLED'});
+      await _dbHelper.addToSyncQueue('UPDATE', 'commands', orderId, {'status': 'CANCELLED', ...corps});
     }
     // La liste locale doit refléter l'annulation tout de suite, en ligne comme hors ligne
-    await _dbHelper.markCommandCancelledLocal(orderId);
-    return true;
+    await _dbHelper.markCommandCancelledLocal(orderId, annuleeParNom: userName);
+    return null;
   }
 
   /// Règlement d'un crédit client

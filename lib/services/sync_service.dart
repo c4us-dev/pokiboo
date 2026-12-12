@@ -166,7 +166,7 @@ class SyncService {
       return _appel('POST', _commandUrl, data);
     }
     if (tableName == 'commands' && action == 'UPDATE' && data['status'] == 'CANCELLED') {
-      return _appel('PUT', "$_commandUrl/$entityId/cancel", null);
+      return _appel('PUT', "$_commandUrl/$entityId/cancel", {if (data['userId'] != null) 'userId': data['userId']});
     }
     if (tableName == 'commands' && action == 'UPDATE' && data['status'] == 'SETTLED') {
       return _appel('PUT', "$_commandUrl/settle/$entityId",

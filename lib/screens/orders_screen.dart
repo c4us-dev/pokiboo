@@ -99,26 +99,42 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Future<void> _printReceipt(dynamic order, {double? reglement, String? modeReglement}) =>
       ReceiptService().imprimer(Map<String, dynamic>.from(order), reglement: reglement, modeReglement: modeReglement);
 
+  /// Le droit « Annuler une vente » annule tout ; sinon le vendeur annule sa propre commande
+  /// tant qu'elle n'est pas validée (non réglée, rien encaissé, pas validée par QR).
+  bool _peutAnnuler(dynamic order) {
+    final status = (order['status'] ?? 'PENDING').toString().toUpperCase();
+    if (status == 'CANCELLED') return false;
+    if (Droits.peut(Droits.venteAnnuler)) return true;
+    final paye = order['totalAmount'] is num ? (order['totalAmount'] as num).toDouble() : 0.0;
+    return status == 'PENDING' && paye <= 0 && _monId != null && order['userId'] == _monId;
+  }
+
   Future<void> _cancelOrder(dynamic order) async {
-    if (!Droits.peut(Droits.venteAnnuler)) {
+    if (!_peutAnnuler(order)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Accès refusé."), backgroundColor: AppColors.danger));
       return;
     }
 
+    final client = (order['customerName'] ?? '').toString().trim();
     bool? confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text("Confirmation"),
-        content: Text("Annuler la commande de ${order['customerName'] ?? 'ce client'} ?"),
+        title: Text(client.isEmpty ? "Annuler cette commande ?" : "Annuler la commande de $client ?"),
+        content: const Text("Les articles retournent en stock."),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text("Non")),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text("Oui")),
+          FilledButton(onPressed: () => Navigator.pop(context, true), style: FilledButton.styleFrom(backgroundColor: AppColors.danger), child: const Text("Oui, annuler")),
         ],
       ),
     );
 
     if (confirm == true) {
-      await _commandService.cancelOrder(order['id']);
+      final refus = await _commandService.cancelOrder(order['id']);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(refus ?? "Commande annulée"),
+        backgroundColor: refus == null ? AppColors.success : AppColors.danger,
+      ));
       await _fetchOrders();
     }
   }
@@ -447,6 +463,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     if (order['regleParNom'] != null)
                       Text("Encaissée par ${order['regleParNom']}${order['valideParQr'] == true ? ' (QR)' : ''}",
                           style: TextStyle(color: AppColors.muted, fontSize: 12)),
+                    if (status == 'CANCELLED' && order['annuleeParNom'] != null)
+                      Text("Annulée par ${order['annuleeParNom']}", style: const TextStyle(color: AppColors.danger, fontSize: 12)),
                     if (order['validationSignalee'] == true)
                       const Text("Code QR refusé à la synchronisation : à vérifier",
                           style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600)),
@@ -471,7 +489,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               // Vendeur sans droit Encaisser : sa commande passe à « réglée » avec le QR du caissier
               if (status == 'PENDING' && !Droits.peut(Droits.caisse) && Droits.peut(Droits.venteCredit) && order['userId'] == _monId)
                 FilledButton.icon(onPressed: () => _showSettleDialog(order, parQr: true), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.qr_code_scanner, size: 16), label: const Text("Faire valider")),
-              if (status != 'CANCELLED' && Droits.peut(Droits.venteAnnuler)) OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
+              if (_peutAnnuler(order)) OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
             ],
           ),
         ],
