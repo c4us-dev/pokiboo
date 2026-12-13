@@ -256,6 +256,31 @@ class SyncService {
     }
   }
 
+  /// Rafraîchissement léger de l'écran des ventes : envoie d'abord ce qui attend sur le téléphone,
+  /// puis ne télécharge que les commandes modifiées depuis la dernière fois.
+  /// Renvoie false si le serveur n'a pas répondu (hors connexion).
+  Future<bool> rafraichirCommandes(String codeStructure) async {
+    try {
+      await processQueue();
+      final prefs = await SharedPreferences.getInstance();
+      final cle = 'sync_depuis_commands_$codeStructure';
+      final depuis = prefs.getString(cle);
+      final url = Uri.parse("$_commandUrl/sync/$codeStructure")
+          .replace(queryParameters: depuis == null ? null : {'lastSync': depuis});
+      final r = await http.get(url, headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 15));
+      if (r.statusCode != 200) return false;
+      final data = jsonDecode(utf8.decode(r.bodyBytes));
+      if (data is! List) return false;
+      if (data.isNotEmpty) await _dbHelper.syncCommandsLocal(data);
+      final prochaine = _prochaineReference(data, depuis);
+      if (prochaine != null) await prefs.setString(cle, prochaine);
+      return true;
+    } catch (e) {
+      debugPrint("⚠️ [SyncService] Rafraîchissement des ventes impossible : $e");
+      return false;
+    }
+  }
+
   /// Plus grande date lastUpdated reçue, moins 2 minutes ; sinon la référence précédente.
   static String? _prochaineReference(List<dynamic>? lignes, String? precedente) {
     if (lignes == null) return precedente;

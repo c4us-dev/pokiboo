@@ -1,5 +1,5 @@
 import 'package:pokiboo/services/droits.dart';
-import 'dart:io';
+import 'dart:async';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:pokiboo/utils/format.dart';
 import 'package:pokiboo/screens/home_screen.dart';
@@ -13,6 +13,7 @@ import 'scanner_screen.dart';
 import '../services/payment_mode_service.dart';
 import '../services/receipt_service.dart';
 import '../services/database/database_helper.dart';
+import '../services/sync_service.dart';
 
 class OrdersScreen extends StatefulWidget {
   final String? structureName; // Nom de la boutique optionnel reçu en paramètre
@@ -23,7 +24,7 @@ class OrdersScreen extends StatefulWidget {
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
 
-class _OrdersScreenState extends State<OrdersScreen> {
+class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver {
   final CommandService _commandService = CommandService();
   final DatabaseHelper _dbHelper = DatabaseHelper();
   final TextEditingController _searchController = TextEditingController();
@@ -33,6 +34,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
   bool isLoading = true;
   String activeFilter = "TOUS";
   String? _monId;
+  String _structureId = "";
+
+  /// Mise à jour automatique : toutes les 20 s tant que l'écran est ouvert, et au retour dans l'app.
+  static const _intervalle = Duration(seconds: 20);
+  Timer? _minuteur;
+  bool _rafraichit = false;
+  bool _enLigne = true;
+  DateTime? _majLe;
+  Set<String> _idsConnus = {};
 
   // Initialisation par défaut à la date du jour (sans l'heure pour comparer proprement les dates)
   DateTime? selectedDate = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
@@ -40,57 +50,95 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _fetchOrders();
     _searchController.addListener(_applyFilters);
+    _minuteur = Timer.periodic(_intervalle, (_) => _rafraichir());
   }
 
-  /// 🔢 Calcul dynamique du nombre de commandes avec le statut PENDING
-  int get _pendingOrdersCount {
-    return allOrders.where((order) {
-      String status = (order['status'] ?? 'PENDING').toString().toUpperCase();
-      return status == 'PENDING' && (Droits.peut(Droits.ventesHistorique) || order['userId'] == _monId);
-    }).length;
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _minuteur?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _rafraichir();
+  }
+
+  bool _visible(dynamic order) => Droits.peut(Droits.ventesHistorique) || order['userId'] == _monId;
+  static String _statut(dynamic order) => (order['status'] ?? 'PENDING').toString().toUpperCase();
+
+  /// Ouverture : la liste du téléphone tout de suite, puis la liste complète du serveur.
   Future<void> _fetchOrders() async {
     final prefs = await SharedPreferences.getInstance();
-    final structureId = prefs.getString('selected_structure_id') ?? "";
+    _structureId = prefs.getString('selected_structure_id') ?? "";
     _monId = prefs.getString('userId');
 
-    if (structureId.isEmpty) {
+    if (_structureId.isEmpty) {
       if (mounted) setState(() => isLoading = false);
       return;
     }
 
-    // 1. CHARGEMENT LOCAL IMMÉDIAT (Source de vérité)
-    final localData = await _dbHelper.getLocalCommands(structureId);
-    if (mounted) {
-      setState(() {
-        allOrders = localData;
-        _applyFilters(); // Applique les filtres (y compris la date du jour) immédiatement
-        isLoading = false;
-      });
-    }
+    await _rechargerLocal(signalerNouvelles: false);
+    if (mounted) setState(() => isLoading = false);
 
-    // 2. SYNCHRONISATION EN ARRIÈRE-PLAN
     if (await NetworkChecker.isBackendAccessible()) {
       try {
         // Caissiers de la boutique : pour vérifier leur code QR même sans connexion plus tard
-        CodeValidation.actualiser(structureId);
-        final remoteData = await _commandService.getCommandsByStructure(structureId);
+        CodeValidation.actualiser(_structureId);
+        final remoteData = await _commandService.getCommandsByStructure(_structureId);
         await _dbHelper.syncCommandsLocal(remoteData);
-
-        // Rafraîchir avec les données fraîches si nécessaire
-        final updatedLocalData = await _dbHelper.getLocalCommands(structureId);
-        if (mounted) {
-          setState(() {
-            allOrders = updatedLocalData;
-            _applyFilters();
-          });
-        }
+        _enLigne = true;
+        _majLe = DateTime.now();
+        await _rechargerLocal(signalerNouvelles: false);
       } catch (e) {
         debugPrint("⚠️ Synchro API échouée, maintien du cache : $e");
+        if (mounted) setState(() => _enLigne = false);
       }
+    } else if (mounted) {
+      setState(() => _enLigne = false);
+    }
+  }
+
+  /// Mise à jour (automatique, tirer vers le bas, ou bouton) : envoie ce qui attend, récupère les changements.
+  Future<void> _rafraichir() async {
+    if (_rafraichit || _structureId.isEmpty || !mounted) return;
+    setState(() => _rafraichit = true);
+    final ok = await SyncService().rafraichirCommandes(_structureId);
+    if (!mounted) return;
+    _enLigne = ok;
+    if (ok) _majLe = DateTime.now();
+    await _rechargerLocal(signalerNouvelles: true);
+    if (mounted) setState(() => _rafraichit = false);
+  }
+
+  Future<void> _rechargerLocal({required bool signalerNouvelles}) async {
+    final data = await _dbHelper.getLocalCommands(_structureId);
+    if (!mounted) return;
+    final ids = data.map((o) => o['id'].toString()).toSet();
+    // Nouvelles commandes à encaisser arrivées depuis la dernière mise à jour (pas les siennes)
+    final nouvelles = signalerNouvelles && _idsConnus.isNotEmpty
+        ? data.where((o) => !_idsConnus.contains(o['id'].toString()) && _statut(o) == 'PENDING'
+            && o['userId'] != _monId && _visible(o)).length
+        : 0;
+    _idsConnus = ids;
+    setState(() {
+      allOrders = data;
+      _applyFilters();
+    });
+    if (nouvelles > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(nouvelles == 1 ? "Nouvelle commande à encaisser" : "$nouvelles nouvelles commandes à encaisser"),
+        backgroundColor: AppColors.warning,
+        action: SnackBarAction(label: "VOIR", textColor: Colors.white, onPressed: () {
+          setState(() => activeFilter = 'PENDING');
+          _applyFilters();
+        }),
+      ));
     }
   }
 
@@ -311,32 +359,25 @@ class _OrdersScreenState extends State<OrdersScreen> {
         SnackBar(content: Text(texte), backgroundColor: ok ? AppColors.success : AppColors.danger));
   }
 
+  bool _correspondRecherche(dynamic order) {
+    final q = _searchController.text.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return [order['customerName'], order['customerNum'], order['userName']]
+        .any((v) => (v ?? '').toString().toLowerCase().contains(q));
+  }
+
+  bool _correspondDate(dynamic order) {
+    if (selectedDate == null) return true;
+    final d = DateTime.tryParse('${order['orderDate'] ?? ''}');
+    return d != null && d.year == selectedDate!.year && d.month == selectedDate!.month && d.day == selectedDate!.day;
+  }
+
   void _applyFilters() {
     setState(() {
-      filteredOrders = allOrders.where((order) {
-        final query = _searchController.text.toLowerCase();
-        final name = (order['customerName'] ?? '').toString().toLowerCase();
-        bool matchesSearch = name.contains(query);
-
-        // Comparaison stricte de la date (ignorant l'heure)
-        bool matchesDate = true;
-        if (selectedDate != null && order['orderDate'] != null) {
-          DateTime orderDateParsed = DateTime.parse(order['orderDate']);
-          matchesDate = orderDateParsed.year == selectedDate!.year &&
-              orderDateParsed.month == selectedDate!.month &&
-              orderDateParsed.day == selectedDate!.day;
-        } else if (selectedDate != null && order['orderDate'] == null) {
-          matchesDate = false;
-        }
-
-        String status = (order['status'] ?? 'PENDING').toString().toUpperCase();
-        bool matchesStatus = activeFilter == "TOUS" || status == activeFilter;
-
-        // Sans le droit « Consulter les ventes » : seulement ses propres commandes
-        final bool visible = Droits.peut(Droits.ventesHistorique) || order['userId'] == _monId;
-
-        return visible && matchesSearch && matchesDate && matchesStatus;
-      }).toList();
+      filteredOrders = allOrders.where((order) =>
+          // Sans le droit « Consulter les ventes » : seulement ses propres commandes
+          _visible(order) && _correspondRecherche(order) && _correspondDate(order)
+          && (activeFilter == "TOUS" || _statut(order) == activeFilter)).toList();
     });
   }
 
@@ -355,7 +396,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               Navigator.pushAndRemoveUntil(
                 context,
                 MaterialPageRoute(builder: (context) => const HomeScreen()),
-                    (route) => false,
+                (route) => false,
               );
             }
           },
@@ -363,58 +404,112 @@ class _OrdersScreenState extends State<OrdersScreen> {
         titleSpacing: 0,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text("Ventes"),
-          Text(
-            _pendingOrdersCount > 0 ? "$_pendingOrdersCount non réglée(s) en attente" : (widget.structureName ?? ""),
-            style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-                color: _pendingOrdersCount > 0 ? AppColors.warning : AppColors.muted),
-          ),
+          Text(widget.structureName ?? "",
+              style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500)),
         ]),
-        backgroundColor: Colors.white,
-        elevation: 0,
         actions: [
-          // Bouton d'accès direct au HomeScreen
           IconButton(
-            icon: const Icon(Icons.home_outlined),
-            tooltip: "Accueil",
-            onPressed: () {
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => const HomeScreen()),
-                    (route) => false,
-              );
-            },
+            tooltip: "Mettre à jour",
+            onPressed: _rafraichit ? null : _rafraichir,
+            icon: _rafraichit
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.4))
+                : const Icon(Icons.refresh, color: AppColors.ink),
           ),
-          const SizedBox(width: 8),
+          IconButton(
+            tooltip: "Accueil",
+            icon: const Icon(Icons.home_outlined, color: AppColors.ink),
+            onPressed: () => Navigator.pushAndRemoveUntil(
+              context,
+              MaterialPageRoute(builder: (context) => const HomeScreen()),
+              (route) => false,
+            ),
+          ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
         children: [
           _buildTopBar(),
+          _etatSynchro(),
           Expanded(
-            child: isLoading ? const Center(child: CircularProgressIndicator()) :
-            filteredOrders.isEmpty ? const Center(child: Text("Aucune commande trouvée pour cette date")) :
-            ListView.separated(
-              padding: const EdgeInsets.all(16),
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemCount: filteredOrders.length,
-              itemBuilder: (context, index) => _buildOrderTile(filteredOrders[index]),
-            ),
+            child: isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : RefreshIndicator(
+                    onRefresh: _rafraichir,
+                    child: filteredOrders.isEmpty
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [_listeVide()],
+                          )
+                        : ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                            separatorBuilder: (_, __) => const SizedBox(height: 12),
+                            itemCount: filteredOrders.length,
+                            itemBuilder: (context, index) => _buildOrderTile(filteredOrders[index]),
+                          ),
+                  ),
           ),
         ],
       ),
     );
   }
 
+  /// « À jour · 08:41 », « Mise à jour… » ou « Hors connexion » : on sait si la liste est fraîche.
+  Widget _etatSynchro() {
+    final heure = _majLe == null ? null : DateFormat('HH:mm').format(_majLe!);
+    final (IconData icone, Color couleur, String texte) = _rafraichit
+        ? (Icons.sync, AppColors.info, "Mise à jour…")
+        : _enLigne
+            ? (Icons.cloud_done_outlined, AppColors.success, heure == null ? "À jour" : "À jour · $heure")
+            : (Icons.cloud_off_outlined, AppColors.warning,
+                heure == null ? "Hors connexion · données du téléphone" : "Hors connexion · dernière mise à jour $heure");
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+      child: Row(children: [
+        Icon(icone, size: 16, color: couleur),
+        const SizedBox(width: 6),
+        Expanded(child: Text(texte, style: TextStyle(fontSize: 12, color: couleur, fontWeight: FontWeight.w600))),
+        if (!_rafraichit) const Text("Tirez pour actualiser", style: TextStyle(fontSize: 11, color: AppColors.subtle)),
+      ]),
+    );
+  }
+
+  Widget _listeVide() => Padding(
+        padding: const EdgeInsets.fromLTRB(32, 64, 32, 32),
+        child: Column(children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: const BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+            child: const Icon(Icons.receipt_long_outlined, size: 40, color: AppColors.primary),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            activeFilter == 'TOUS' ? "Aucune vente" : "Aucune vente « ${_libelleStatut(activeFilter)} »",
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 4),
+          Text(selectedDate == null ? "Sur toutes les dates" : "Le ${DateFormat('dd/MM/yyyy').format(selectedDate!)}",
+              style: const TextStyle(color: AppColors.muted)),
+        ]),
+      );
+
   Widget _buildTopBar() {
-    String dateButtonText = selectedDate == null
+    final aujourdhui = DateTime.now();
+    final estAujourdhui = selectedDate != null && selectedDate!.year == aujourdhui.year
+        && selectedDate!.month == aujourdhui.month && selectedDate!.day == aujourdhui.day;
+    final libelleDate = selectedDate == null
         ? "Toutes les dates"
-        : DateFormat('dd/MM/yyyy').format(selectedDate!);
+        : estAujourdhui ? "Aujourd'hui" : DateFormat('dd/MM/yyyy').format(selectedDate!);
+
+    // Compteurs par statut, sur la date et la recherche en cours
+    int compte(String f) => allOrders.where((o) => _visible(o) && _correspondDate(o) && _correspondRecherche(o)
+        && (f == 'TOUS' || _statut(o) == f)).length;
 
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Column(
         children: [
           Row(
@@ -423,8 +518,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: "Rechercher...",
+                    hintText: "Nom du client…",
                     prefixIcon: const Icon(Icons.search),
+                    isDense: true,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                     filled: true,
                     fillColor: AppColors.background,
@@ -432,10 +528,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Bouton Calendrier / Filtre de date
-              IconButton.filled(
+              // Date : touchez pour en choisir une autre, la croix revient à toutes les dates
+              InputChip(
+                avatar: const Icon(Icons.calendar_month, size: 18, color: AppColors.primary),
+                label: Text(libelleDate, style: const TextStyle(fontWeight: FontWeight.w700)),
                 onPressed: () async {
-                  DateTime? picked = await showDatePicker(
+                  final picked = await showDatePicker(
                     context: context,
                     initialDate: selectedDate ?? DateTime.now(),
                     firstDate: DateTime(2022),
@@ -446,52 +544,50 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     _applyFilters();
                   }
                 },
-                icon: const Icon(Icons.calendar_month),
-                style: IconButton.styleFrom(backgroundColor: AppColors.primary),
+                onDeleted: selectedDate == null ? null : () {
+                  setState(() => selectedDate = null);
+                  _applyFilters();
+                },
+                deleteButtonTooltipMessage: "Voir toutes les dates",
+                backgroundColor: AppColors.primarySoft,
+                side: BorderSide.none,
               ),
-              // Bouton optionnel pour effacer le filtre de date et voir toutes les dates
-              if (selectedDate != null) ...[
-                const SizedBox(width: 4),
-                IconButton(
-                  onPressed: () {
-                    setState(() => selectedDate = null);
-                    _applyFilters();
-                  },
-                  icon: const Icon(Icons.clear, color: AppColors.muted),
-                  tooltip: "Voir toutes les dates",
-                ),
-              ],
             ],
           ),
-          const SizedBox(height: 8),
-          // Indicateur visuel de la date sélectionnée
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4.0),
-              child: Text(
-                selectedDate == null ? "Toutes les dates" : "Ventes du $dateButtonText",
-                style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
-              children: ["TOUS", "COMPLETED", "PENDING", "CANCELLED"].map((f) => Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(f == "TOUS" ? "Toutes" : _libelleStatut(f)),
-                  selected: activeFilter == f,
-                  showCheckmark: false,
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(
-                      color: activeFilter == f ? Colors.white : AppColors.inkSoft, fontWeight: FontWeight.w600),
-                  side: BorderSide(color: activeFilter == f ? AppColors.primary : AppColors.border),
-                  onSelected: (_) { setState(() => activeFilter = f); _applyFilters(); },
-                ),
-              )).toList(),
+              children: ["TOUS", "PENDING", "COMPLETED", "CANCELLED"].map((f) {
+                final choisi = activeFilter == f;
+                final n = compte(f);
+                final alerte = f == 'PENDING' && n > 0;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(f == "TOUS" ? "Toutes" : _libelleStatut(f)),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: choisi ? Colors.white.withValues(alpha: 0.25) : (alerte ? AppColors.warning : AppColors.surfaceAlt),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text("$n", style: TextStyle(
+                            fontSize: 12, fontWeight: FontWeight.w800,
+                            color: choisi || alerte ? Colors.white : AppColors.inkSoft)),
+                      ),
+                    ]),
+                    selected: choisi,
+                    showCheckmark: false,
+                    selectedColor: AppColors.primary,
+                    labelStyle: TextStyle(color: choisi ? Colors.white : AppColors.inkSoft, fontWeight: FontWeight.w600),
+                    side: BorderSide(color: choisi ? AppColors.primary : AppColors.border),
+                    onSelected: (_) { setState(() => activeFilter = f); _applyFilters(); },
+                  ),
+                );
+              }).toList(),
             ),
           ),
         ],
@@ -521,66 +617,142 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Widget _buildOrderTile(dynamic order) {
-    String status = (order['status'] ?? 'PENDING').toString().toUpperCase();
+    final status = _statut(order);
+    final double paye = _nombre(order['totalAmount']);
+    final double reste = _nombre(order['totalCredit']);
+    final items = (order['items'] as List?) ?? const [];
+    final nbArticles = items.fold<int>(0, (n, it) => n + _nombre(it['quantity']).toInt());
+    final apercu = items.map((it) => it['productName'] ?? 'Article').take(3).join(', ');
+    final client = (order['customerName'] ?? '').toString().trim();
+    final date = DateTime.tryParse('${order['orderDate'] ?? ''}');
+    final couleur = switch (status) {
+      'COMPLETED' => AppColors.success,
+      'PENDING' => AppColors.warning,
+      'CANCELLED' => AppColors.danger,
+      _ => AppColors.subtle,
+    };
+    final peutRegler = status == 'PENDING' && Droits.peut(Droits.caisse);
+    // Vendeur sans droit Encaisser : sa commande passe à « réglée » avec le QR du caissier
+    final faireValider = status == 'PENDING' && !Droits.peut(Droits.caisse)
+        && Droits.peut(Droits.venteCredit) && order['userId'] == _monId;
 
-    // Correction de l'affichage du montant
-    // Montant total de la vente = déjà payé (totalAmount) + reste dû (totalCredit).
-    // Avant : `totalCredit ?? totalAmount` affichait 0 FCFA pour une vente payée (crédit à 0, pas null).
-    double nombre(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? 0}') ?? 0.0;
-    final double displayAmount = nombre(order['totalAmount']) + nombre(order['totalCredit']);
+    Widget info(String texte, {Color couleur = AppColors.muted, FontWeight poids = FontWeight.w500}) =>
+        Text(texte, style: TextStyle(color: couleur, fontSize: 12, fontWeight: poids));
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(AppSpace.radius), border: Border.all(color: AppColors.border)),
-      child: Column(
-        children: [
-          Row(
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(AppSpace.radius),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _afficherDetail(order),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: couleur, width: 5)),
+          ),
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: AppColors.primarySoft, borderRadius: BorderRadius.circular(12)), child: const Icon(Icons.receipt_long, color: AppColors.primary)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(order['customerName'] ?? "Inconnu", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    Text(order['orderDate'] != null ? DateFormat('dd MMM yyyy HH:mm').format(DateTime.parse(order['orderDate'])) : "", style: TextStyle(color: AppColors.muted)),
-                    if (order['regleParNom'] != null)
-                      Text("Encaissée par ${order['regleParNom']}${order['valideParQr'] == true ? ' (QR)' : ''}",
-                          style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                    if (status == 'CANCELLED' && order['annuleeParNom'] != null)
-                      Text("Annulée par ${order['annuleeParNom']}", style: const TextStyle(color: AppColors.danger, fontSize: 12)),
-                    if (order['validationSignalee'] == true)
-                      const Text("Code QR refusé à la synchronisation : à vérifier",
-                          style: TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600)),
-                  ],
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(client.isEmpty ? "Client de passage" : client,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16,
+                            color: client.isEmpty ? AppColors.inkSoft : AppColors.ink)),
+                    const SizedBox(height: 2),
+                    info([
+                      if (date != null) DateFormat('HH:mm').format(date),
+                      if ((order['userName'] ?? '').toString().isNotEmpty) "par ${order['userName']}",
+                    ].join(' · ')),
+                  ]),
                 ),
-              ),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(fcfa(displayAmount), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(width: 8),
+                Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text(fcfa(paye + reste), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
+                  const SizedBox(height: 4),
+                  _pastilleStatut(status),
+                ]),
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                const Icon(Icons.shopping_bag_outlined, size: 16, color: AppColors.subtle),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    "$nbArticles article${nbArticles > 1 ? 's' : ''}${apercu.isEmpty ? '' : ' · $apercu'}${items.length > 3 ? '…' : ''}",
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                  ),
+                ),
+              ]),
+              if (status == 'PENDING' && paye > 0) ...[
                 const SizedBox(height: 4),
-                _pastilleStatut(status),
-              ])
+                info("Déjà payé ${fcfa(paye)} · reste ${fcfa(reste)}", couleur: AppColors.warning, poids: FontWeight.w700),
+              ],
+              if (order['regleParNom'] != null) ...[
+                const SizedBox(height: 4),
+                info("Encaissée par ${order['regleParNom']}${order['valideParQr'] == true ? ' (QR)' : ''}"),
+              ],
+              if (status == 'CANCELLED' && order['annuleeParNom'] != null) ...[
+                const SizedBox(height: 4),
+                info("Annulée par ${order['annuleeParNom']}", couleur: AppColors.danger),
+              ],
+              if (order['validationSignalee'] == true) ...[
+                const SizedBox(height: 4),
+                info("Code QR refusé à la synchronisation : à vérifier", couleur: AppColors.danger, poids: FontWeight.w700),
+              ],
+              if (order['isSynced'] == 0) ...[
+                const SizedBox(height: 4),
+                info("En attente d'envoi (hors connexion)", couleur: AppColors.info),
+              ],
+              const SizedBox(height: 12),
+              Row(children: [
+                if (peutRegler || faireValider)
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _showSettleDialog(order, parQr: faireValider),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        minimumSize: const Size(0, 46),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      icon: Icon(faireValider ? Icons.qr_code_scanner : Icons.payments_outlined, size: 20),
+                      label: Text(faireValider ? "Faire valider" : "Encaisser ${fcfa(reste)}",
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                const SizedBox(width: 6),
+                _actionRonde(Icons.list_alt, "Détail", () => _afficherDetail(order)),
+                _actionRonde(Icons.print_outlined, "Reçu", () => _printReceipt(order)),
+                if (_peutAnnuler(order))
+                  _actionRonde(Icons.close, "Annuler", () => _cancelOrdersHandler(order), couleur: AppColors.danger),
+              ]),
             ],
           ),
-          const Divider(height: 24),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(onPressed: () => _afficherDetail(order), icon: const Icon(Icons.list_alt, size: 16), label: const Text("Détail")),
-              OutlinedButton.icon(onPressed: () => _printReceipt(order), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
-              if (status == 'PENDING' && Droits.peut(Droits.caisse)) FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
-              // Vendeur sans droit Encaisser : sa commande passe à « réglée » avec le QR du caissier
-              if (status == 'PENDING' && !Droits.peut(Droits.caisse) && Droits.peut(Droits.venteCredit) && order['userId'] == _monId)
-                FilledButton.icon(onPressed: () => _showSettleDialog(order, parQr: true), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.qr_code_scanner, size: 16), label: const Text("Faire valider")),
-              if (_peutAnnuler(order)) OutlinedButton(onPressed: () => _cancelOrdersHandler(order), style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerSoft)), child: const Text("Annuler")),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
+
+  Widget _actionRonde(IconData icone, String libelle, VoidCallback onTap, {Color couleur = AppColors.inkSoft}) =>
+      Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icone, size: 22, color: couleur),
+              const SizedBox(height: 2),
+              Text(libelle, style: TextStyle(fontSize: 11, color: couleur, fontWeight: FontWeight.w600)),
+            ]),
+          ),
+        ),
+      );
 
   Future<void> _cancelOrdersHandler(dynamic order) async {
     await _cancelOrder(order);

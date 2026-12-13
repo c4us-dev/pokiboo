@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/cart_provider.dart';
+import '../widgets/product_image_widget.dart';
 import '../services/payment_mode_service.dart';
 import '../services/collecte_client.dart';
 import '../services/database/database_helper.dart';
@@ -142,92 +143,236 @@ class _CartScreenState extends State<CartScreen> {
     final cart = Provider.of<CartProvider>(context);
     cart.setStructure(_currentStructureId);
 
+    final lignes = cart.items.values.toList();
+    final nbArticles = lignes.fold<int>(0, (n, it) => n + it.quantity);
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text("Panier", style: TextStyle(fontWeight: FontWeight.w800)),
+        titleSpacing: 0,
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text("Panier", style: TextStyle(fontWeight: FontWeight.w800)),
+          if (lignes.isNotEmpty)
+            Text("$nbArticles article${nbArticles > 1 ? 's' : ''}",
+                style: const TextStyle(fontSize: 12, color: AppColors.muted, fontWeight: FontWeight.w500)),
+        ]),
         backgroundColor: Colors.white,
         elevation: 0,
+        actions: [
+          if (lignes.isNotEmpty)
+            TextButton.icon(
+              onPressed: () => _viderPanier(context, cart),
+              icon: const Icon(Icons.delete_sweep_outlined, size: 20),
+              label: const Text("Vider"),
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+            ),
+          const SizedBox(width: 8),
+        ],
       ),
-      body: cart.items.isEmpty
-          ? const Center(child: Text("Votre panier est vide", style: TextStyle(fontSize: 16, color: AppColors.muted)))
+      body: lignes.isEmpty
+          ? _panierVide(context)
           : Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: cart.items.length,
-              itemBuilder: (ctx, i) {
-                final item = cart.items.values.toList()[i];
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
-                  child: ListTile(
-                    title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(fcfa(item.price)),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.remove_circle_outline, color: AppColors.primary),
-                          onPressed: () => cart.removeSingleItem(item.id),
-                        ),
-                        Text("${item.quantity.toInt()}", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                        IconButton(
-                          icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
-                          onPressed: () => cart.addItem(item.id, item.name, item.price, item.imageUrl, 1),
-                        ),
-                      ],
-                    ),
+              children: [
+                Expanded(
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                    itemCount: lignes.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (ctx, i) => _ligne(cart, lignes[i]),
                   ),
-                );
-              },
+                ),
+                _buildSummary(context, cart),
+              ],
+            ),
+    );
+  }
+
+  Widget _panierVide(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: const BoxDecoration(color: AppColors.primarySoft, shape: BoxShape.circle),
+              child: const Icon(Icons.shopping_basket_outlined, size: 44, color: AppColors.primary),
+            ),
+            const SizedBox(height: 16),
+            const Text("Le panier est vide", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            const Text("Touchez un produit pour l'ajouter.", style: TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text("Voir les produits"),
+            ),
+          ]),
+        ),
+      );
+
+  Future<void> _viderPanier(BuildContext context, CartProvider cart) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Vider le panier ?"),
+        content: const Text("Tous les articles seront retirés."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("Non")),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text("Oui, vider"),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) cart.clearCart();
+  }
+
+  /// Une ligne : photo, nom, prix unitaire, quantité (− / +) et total de la ligne.
+  Widget _ligne(CartProvider cart, CartItem item) {
+    Widget rond(IconData icone, VoidCallback onTap, {bool plein = false}) => Material(
+          color: plein ? AppColors.primary : AppColors.primarySoft,
+          shape: const CircleBorder(),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Icon(icone, size: 20, color: plein ? Colors.white : AppColors.primary),
             ),
           ),
-          _buildSummary(context, cart),
-        ],
+        );
+
+    return Dismissible(
+      key: ValueKey('ligne_${item.id}'),
+      direction: DismissDirection.endToStart,
+      onDismissed: (_) => cart.removeItem(item.id),
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 24),
+        decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(AppSpace.radius)),
+        child: const Icon(Icons.delete_outline, color: AppColors.danger),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(AppSpace.radius),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              width: 60,
+              height: 60,
+              color: AppColors.surfaceAlt,
+              child: item.imageUrl.startsWith('http')
+                  ? ProductImageWidget(networkUrl: item.imageUrl, width: 60, height: 60)
+                  : const Icon(Icons.inventory_2_outlined, color: AppColors.subtle),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              const SizedBox(height: 2),
+              Text("${fcfa(item.price)} l'unité", style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+              const SizedBox(height: 6),
+              Text(fcfa(item.price * item.quantity),
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: AppColors.ink)),
+            ]),
+          ),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            rond(item.quantity > 1 ? Icons.remove : Icons.delete_outline, () => cart.removeSingleItem(item.id)),
+            SizedBox(
+              width: 36,
+              child: Text("${item.quantity}", textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            ),
+            rond(Icons.add, () => cart.addItem(item.id, item.name, item.price, item.imageUrl, 1), plein: true),
+          ]),
+        ]),
       ),
     );
   }
 
   Widget _buildSummary(BuildContext context, CartProvider cart) {
+    final credit = Droits.peut(Droits.venteCredit);
+    final caisse = Droits.peut(Droits.caisse);
+    Widget bouton({required String titre, required String aide, required IconData icone, required bool plein, required VoidCallback onTap}) {
+      final contenu = Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(icone, size: 22),
+        const SizedBox(width: 10),
+        Flexible(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titre, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16, letterSpacing: 0.3)),
+            Text(aide, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+          ]),
+        ),
+      ]);
+      final forme = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+      return SizedBox(
+        height: 62,
+        child: plein
+            ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(backgroundColor: AppColors.primary, shape: forme), child: contenu)
+            : OutlinedButton(
+                onPressed: onTap,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.primary, width: 1.5),
+                  shape: forme,
+                ),
+                child: contenu,
+              ),
+      );
+    }
+
     return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+      decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 16, offset: const Offset(0, -4))],
       ),
-      child: Column(
-        children: [
+      child: SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text("Total à payer", style: TextStyle(fontSize: 16)),
-              Text(fcfa(cart.totalAmount), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+              const Text("Total", style: TextStyle(fontSize: 16, color: AppColors.muted, fontWeight: FontWeight.w600)),
+              Text(fcfa(cart.totalAmount), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900)),
             ],
           ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              if (Droits.peut(Droits.venteCredit)) Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _client(context, (p, n) => _processOrder(context, cart, "PENDING", p, n, false)),
-                  child: const Text("COMMANDER"),
+          const SizedBox(height: 14),
+          Row(children: [
+            // COMMANDER : droit « Vente à crédit » (commande non réglée) ; PAYER : droit « Encaisser »
+            if (credit)
+              Expanded(
+                child: bouton(
+                  titre: "COMMANDER",
+                  aide: "Payer plus tard",
+                  icone: Icons.schedule,
+                  plein: !caisse,
+                  onTap: () => _client(context, (p, n) => _processOrder(context, cart, "PENDING", p, n, false)),
                 ),
               ),
-              if (Droits.peut(Droits.venteCredit) && Droits.peut(Droits.caisse)) const SizedBox(width: 12),
-              // PAYER : droit « Encaisser » ; COMMANDER : droit « Vente à crédit » (commande non réglée)
-              if (Droits.peut(Droits.caisse)) Expanded(
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-                  onPressed: () => _afficherChoixPaiement(context, cart),
-                  child: const Text("PAYER", style: TextStyle(color: Colors.white)),
+            if (credit && caisse) const SizedBox(width: 12),
+            if (caisse)
+              Expanded(
+                child: bouton(
+                  titre: "PAYER",
+                  aide: "Payé maintenant",
+                  icone: Icons.payments_outlined,
+                  plein: true,
+                  onTap: () => _afficherChoixPaiement(context, cart),
                 ),
               ),
-            ],
-          ),
-        ],
+          ]),
+        ]),
       ),
     );
   }
