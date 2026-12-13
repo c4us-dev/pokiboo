@@ -273,7 +273,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
                     Center(
                       child: GestureDetector(
                         onTap: () async {
-                          final XFile? pickedFile = await picker.pickImage(source: ImageSource.gallery);
+                          final XFile? pickedFile = await picker.pickImage(source: ImageSource.gallery, imageQuality: 80, maxWidth: 1600, maxHeight: 1600);
                           if (pickedFile != null) {
                             setDialogState(() => selectedImage = File(pickedFile.path));
                           }

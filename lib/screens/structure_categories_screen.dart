@@ -339,7 +339,7 @@ class _StructureCategoriesScreenState extends State<StructureCategoriesScreen> {
         builder: (context, setDialogState) {
           Future<void> pickImage(ImageSource source) async {
             final ImagePicker picker = ImagePicker();
-            final XFile? image = await picker.pickImage(source: source, imageQuality: 80);
+            final XFile? image = await picker.pickImage(source: source, imageQuality: 80, maxWidth: 1600, maxHeight: 1600);
             if (image != null) {
               setDialogState(() {
                 selectedImage = File(image.path);

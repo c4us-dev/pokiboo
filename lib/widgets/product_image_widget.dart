@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:pokiboo/services/images_adaptees.dart';
 
 class ProductImageWidget extends StatelessWidget {
   final String? localPath;
@@ -21,6 +22,15 @@ class ProductImageWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Sans largeur donnée (cases de grille), on mesure la place réelle pour ne pas
+    // télécharger ni décoder une photo de la largeur de l'écran.
+    if (width == null || !width!.isFinite) {
+      return LayoutBuilder(builder: (context, c) => _construire(context, c.hasBoundedWidth ? c.maxWidth : null));
+    }
+    return _construire(context, width);
+  }
+
+  Widget _construire(BuildContext context, double? largeurAffichee) {
     // 1. Assainissement du chemin local
     final String? cleanPath = (localPath != null &&
         localPath != "null" &&
@@ -36,7 +46,7 @@ class ProductImageWidget extends StatelessWidget {
     // saccader les grilles) : si le fichier manque, errorBuilder bascule sur le réseau.
     // Le nom du fichier change quand l'image change (cache par empreinte d'URL), donc le
     // chemin suffit comme clé.
-    final int largeurDecodage = _largeurDecodage(context);
+    final int largeurDecodage = _largeurDecodage(context, largeurAffichee);
     Widget content;
     if (cleanPath != null) {
       content = Image.file(
@@ -70,9 +80,9 @@ class ProductImageWidget extends StatelessWidget {
   }
 
   /// Décoder l'image à la taille affichée (et non en 4000 px) : moins de mémoire, défilement fluide.
-  int _largeurDecodage(BuildContext context) {
+  int _largeurDecodage(BuildContext context, double? largeurAffichee) {
     final mq = MediaQuery.of(context);
-    final logique = (width != null && width!.isFinite) ? width! : mq.size.width;
+    final logique = largeurAffichee ?? mq.size.width;
     return (logique * mq.devicePixelRatio).clamp(64, 1080).round();
   }
 
@@ -84,9 +94,11 @@ class ProductImageWidget extends StatelessWidget {
   }
 
   Widget _buildCachedNetworkImage(int largeur) {
+    // Taille préparée par le serveur (160/480/1080) : une vignette ne télécharge plus la photo entière.
+    final adresse = ImagesAdaptees.url(networkUrl, largeur);
     return CachedNetworkImage(
-      key: ValueKey("net_$networkUrl"),
-      imageUrl: networkUrl,
+      key: ValueKey("net_$adresse"),
+      imageUrl: adresse,
       memCacheWidth: largeur,
       fit: BoxFit.cover,
       fadeInDuration: Duration.zero,

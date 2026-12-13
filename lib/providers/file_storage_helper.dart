@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as path;
 import 'package:pokiboo/services/api_http.dart' as http;
+import 'package:pokiboo/services/images_adaptees.dart';
 
 /// Copie locale des images (produits, catégories, structures) pour l'affichage hors ligne.
 ///
@@ -25,7 +26,9 @@ class FileStorageHelper {
   }
 
   /// Renvoie le chemin local de l'image, en la téléchargeant seulement si nécessaire.
-  static Future<String?> saveImageLocally(String imageUrl, String entityId) async {
+  /// La copie est téléchargée à la taille de l'écran (480 px sur téléphone) et non en taille d'origine.
+  static Future<String?> saveImageLocally(String adresse, String entityId) async {
+    final imageUrl = ImagesAdaptees.urlHorsLigne(adresse, pleineLargeur: entityId.startsWith('struct_'));
     try {
       final dir = await _getImagesDir();
       final file = File(path.join(dir.path, '${entityId}_${_empreinte(imageUrl)}.jpg'));
