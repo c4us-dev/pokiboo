@@ -142,7 +142,25 @@ class SyncService {
         whereArgs: [taskId],
       );
       debugPrint("⚠️ [SyncService] Tâche $taskId : ${r.message}${abandon ? ' (abandonnée)' : ''}");
+      // Annulation faite hors ligne puis refusée (vente validée entre-temps, pas le droit) : le
+      // téléphone l'affichait déjà « annulée » ; on reprend l'état réel de la vente sur le serveur.
+      if (abandon && r.definitif && tableName == 'commands' && task['action'] == 'UPDATE'
+          && (task['data'] ?? '').toString().contains('CANCELLED')) {
+        await _retablirCommande(entityId);
+      }
       if (!abandon) break; // panne : on garde l'ordre, on réessaiera plus tard
+    }
+  }
+
+  /// Remplace la copie locale d'une vente par celle du serveur.
+  Future<void> _retablirCommande(String id) async {
+    try {
+      final res = await http.get(Uri.parse("$_commandUrl/$id")).timeout(const Duration(seconds: 15));
+      if (res.statusCode == 200) {
+        await _dbHelper.syncCommandsLocal([jsonDecode(utf8.decode(res.bodyBytes))]);
+      }
+    } catch (e) {
+      debugPrint("⚠️ [SyncService] Vente $id non rétablie : $e");
     }
   }
 
