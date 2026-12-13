@@ -158,8 +158,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: Text(parQr ? "Faire valider par le caissier" : "Régler la commande"),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text("Total dû : ${fcfa(maxAmount)}"),
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            // Contenu de la commande, à vérifier avant de valider
+            _detailArticles(order),
             if (parQr) ...[
               const SizedBox(height: 8),
               Text("Après « Scanner », visez le code QR du caissier qui a reçu le paiement.",
@@ -173,7 +174,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               items: methods.map((m) => DropdownMenuItem(value: m, child: Text(m))).toList(),
               onChanged: (v) => setDialogState(() => selectedPaymentMethod = v!),
             ),
-          ]),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context), child: const Text("Annuler")),
             ElevatedButton(onPressed: () async {
@@ -203,6 +204,89 @@ class _OrdersScreenState extends State<OrdersScreen> {
               }
             }, child: Text(parQr ? "Scanner" : "Valider")),
           ],
+        ),
+      ),
+    );
+  }
+
+  static double _nombre(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? 0}') ?? 0.0;
+
+  /// Articles, quantités, prix et montants de la commande.
+  Widget _detailArticles(dynamic order) {
+    final items = (order['items'] as List?) ?? const [];
+    final paye = _nombre(order['totalAmount']);
+    final reste = _nombre(order['totalCredit']);
+    Widget ligne(String a, String b, {Color? couleur, bool gras = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            Expanded(child: Text(a, style: TextStyle(color: couleur, fontWeight: gras ? FontWeight.w800 : FontWeight.w500))),
+            Text(b, style: TextStyle(color: couleur, fontWeight: gras ? FontWeight.w800 : FontWeight.w600)),
+          ]),
+        );
+    return Container(
+      width: double.maxFinite,
+      decoration: BoxDecoration(border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          child: Text("Vendu par ${order['userName'] ?? '—'}", style: TextStyle(color: AppColors.muted, fontSize: 12)),
+        ),
+        for (final it in items)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 36, child: Text("${_nombre(it['quantity']).toInt()}×", style: const TextStyle(fontWeight: FontWeight.w800))),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text("${it['productName'] ?? 'Article'}", style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text(fcfa(_nombre(it['unitPrice'])), style: TextStyle(color: AppColors.muted, fontSize: 12)),
+              ])),
+              Text(fcfa(_nombre(it['quantity']) * _nombre(it['unitPrice'])), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        if (items.isEmpty)
+          Padding(padding: const EdgeInsets.all(12), child: Text("Aucun article", style: TextStyle(color: AppColors.muted))),
+        const Divider(height: 1),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(children: [
+            ligne("Total", fcfa(paye + reste), gras: true),
+            if (paye > 0) ligne("Déjà payé", fcfa(paye), couleur: AppColors.muted),
+            if (reste > 0) ligne("Reste à payer", fcfa(reste), couleur: AppColors.warning, gras: true),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Contenu de la commande en plein écran (bas de l'écran), avec le client s'il est connu.
+  void _afficherDetail(dynamic order) {
+    final client = [order['customerName'], order['customerNum']]
+        .where((v) => v != null && v.toString().trim().isNotEmpty).join(' · ');
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const Expanded(child: Text("Détail de la commande", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                _pastilleStatut((order['status'] ?? 'PENDING').toString().toUpperCase()),
+              ]),
+              const SizedBox(height: 4),
+              Text(client.isEmpty ? "Client de passage" : client, style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 14),
+              _detailArticles(order),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text("Fermer")),
+              ),
+            ]),
+          ),
         ),
       ),
     );
@@ -484,6 +568,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              OutlinedButton.icon(onPressed: () => _afficherDetail(order), icon: const Icon(Icons.list_alt, size: 16), label: const Text("Détail")),
               OutlinedButton.icon(onPressed: () => _printReceipt(order), icon: const Icon(Icons.print, size: 16), label: const Text("Reçu")),
               if (status == 'PENDING' && Droits.peut(Droits.caisse)) FilledButton.icon(onPressed: () => _showSettleDialog(order), style: FilledButton.styleFrom(backgroundColor: AppColors.info), icon: const Icon(Icons.attach_money, size: 16), label: const Text("Régler")),
               // Vendeur sans droit Encaisser : sa commande passe à « réglée » avec le QR du caissier

@@ -7,6 +7,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../providers/cart_provider.dart';
 import '../services/payment_mode_service.dart';
+import '../services/collecte_client.dart';
+import '../services/database/database_helper.dart';
 import '../widgets/payment_logo.dart';
 import '../services/command_service.dart';
 import '../models/command_request.dart';
@@ -34,6 +36,8 @@ class _CartScreenState extends State<CartScreen> {
   String _currentUserName = "Agent";
   bool _isLoading = true;
   List<PaymentMode> _modesPaiement = PaymentModeService.parDefaut;
+  /// Réglage de l'admin : nom et numéro du client demandés à chaque vente ; sinon rien n'est demandé.
+  bool _collecte = false;
 
   @override
   void initState() {
@@ -62,6 +66,12 @@ class _CartScreenState extends State<CartScreen> {
     }
 
     _chargerModesPaiement(structureId);
+    CollecteClient.enCache(structureId).then((v) {
+      if (mounted) setState(() => _collecte = v);
+      CollecteClient.depuisServeur(structureId).then((aJour) {
+        if (aJour != null && mounted) setState(() => _collecte = aJour);
+      });
+    });
 
     setState(() {
       _currentStructureId = structureId;
@@ -71,14 +81,14 @@ class _CartScreenState extends State<CartScreen> {
     });
   }
 
-  Future<void> _processOrder(BuildContext context, CartProvider cart, String modePaiement, String name, bool isPaye) async {
+  Future<void> _processOrder(BuildContext context, CartProvider cart, String modePaiement, String phone, String name, bool isPaye) async {
     final CommandService commandService = CommandService();
     final String commandId = "CMD-${DateTime.now().millisecondsSinceEpoch}-$_currentStructureId";
 
     final commandRequest = CommandRequest(
       id: commandId,
       customerName: name,
-      customerNum: null,
+      customerNum: phone.isEmpty ? null : phone,
       totalAmount: cart.totalAmount,
       paymentMethod: modePaiement,
       codeStructure: _currentStructureId,
@@ -202,13 +212,7 @@ class _CartScreenState extends State<CartScreen> {
             children: [
               if (Droits.peut(Droits.venteCredit)) Expanded(
                 child: OutlinedButton(
-                  onPressed: () => showDialog(
-                    context: context,
-                    builder: (_) => CustomerDialog(
-                      nomObligatoire: true,
-                      onValidated: (n) => _processOrder(context, cart, "PENDING", n, false),
-                    ),
-                  ),
+                  onPressed: () => _client(context, (p, n) => _processOrder(context, cart, "PENDING", p, n, false)),
                   child: const Text("COMMANDER"),
                 ),
               ),
@@ -226,6 +230,15 @@ class _CartScreenState extends State<CartScreen> {
         ],
       ),
     );
+  }
+
+  /// Collecte activée : fenêtre nom + numéro avant d'enregistrer ; sinon la vente part directement.
+  void _client(BuildContext context, void Function(String phone, String name) suite) {
+    if (!_collecte) {
+      suite('', '');
+      return;
+    }
+    showDialog(context: context, builder: (_) => CustomerDialog(onValidated: suite));
   }
 
   void _afficherChoixPaiement(BuildContext context, CartProvider cart) {
@@ -253,12 +266,7 @@ class _CartScreenState extends State<CartScreen> {
                       title: Text(m.nom, style: const TextStyle(fontWeight: FontWeight.w600)),
                       onTap: () {
                         Navigator.pop(ctx);
-                        showDialog(
-                          context: context,
-                          builder: (_) => CustomerDialog(
-                            onValidated: (n) => _processOrder(context, cart, m.nom, n, true),
-                          ),
-                        );
+                        _client(context, (p, n) => _processOrder(context, cart, m.nom, p, n, true));
                       },
                     )).toList(),
                   ),
@@ -272,42 +280,62 @@ class _CartScreenState extends State<CartScreen> {
   }
 }
 
-/// Nom du client. Le numéro n'est pas demandé tant que les points clients ne sont pas proposés.
+/// Nom et numéro du client, obligatoires (collecte activée par l'admin).
+/// Un numéro déjà connu sur ce téléphone remplit le nom tout seul.
 class CustomerDialog extends StatefulWidget {
-  final Function(String name) onValidated;
-  /// Obligatoire pour une commande non réglée : il faut savoir qui doit payer.
-  final bool nomObligatoire;
-  const CustomerDialog({super.key, required this.onValidated, this.nomObligatoire = false});
+  final void Function(String phone, String name) onValidated;
+  const CustomerDialog({super.key, required this.onValidated});
 
   @override
   State<CustomerDialog> createState() => _CustomerDialogState();
 }
 
 class _CustomerDialogState extends State<CustomerDialog> {
+  final _phoneController = TextEditingController();
   final _nameController = TextEditingController();
-  String? _erreur;
+  String? _erreurTel;
+  String? _erreurNom;
 
   @override
   void dispose() {
+    _phoneController.dispose();
     _nameController.dispose();
     super.dispose();
   }
 
-  void _valider() {
-    final name = _nameController.text.trim();
-    if (widget.nomObligatoire && name.isEmpty) {
-      setState(() => _erreur = "Indiquez le nom du client");
-      return;
+  Future<void> _chercher(String phone) async {
+    final tel = phone.trim();
+    if (tel.length < 8 || _nameController.text.trim().isNotEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final structure = prefs.getString('selected_structure_id');
+      final client = await DatabaseHelper().getCustomerByNumCustLocal(tel, structure);
+      final nom = (client?['customerName'] ?? '').toString();
+      if (nom.isNotEmpty && mounted && _nameController.text.trim().isEmpty) {
+        setState(() => _nameController.text = nom);
+      }
+    } catch (e) {
+      debugPrint("⚠️ Recherche locale du client : $e");
     }
+  }
+
+  void _valider() {
+    final phone = _phoneController.text.trim();
+    final name = _nameController.text.trim();
+    setState(() {
+      _erreurTel = phone.replaceAll(RegExp(r'\D'), '').length < 8 ? "Numéro à 8 chiffres au moins" : null;
+      _erreurNom = name.isEmpty ? "Indiquez le nom du client" : null;
+    });
+    if (_erreurTel != null || _erreurNom != null) return;
     Navigator.pop(context);
-    widget.onValidated(name);
+    widget.onValidated(phone, name);
   }
 
   @override
   Widget build(BuildContext context) {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -321,16 +349,33 @@ class _CustomerDialogState extends State<CustomerDialog> {
             const Text("Client", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 20),
             TextField(
-              controller: _nameController,
+              controller: _phoneController,
               autofocus: true,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              onChanged: (v) {
+                if (_erreurTel != null) setState(() => _erreurTel = null);
+                _chercher(v);
+              },
+              decoration: InputDecoration(
+                labelText: "Numéro du client",
+                hintText: "Ex : 70000000",
+                errorText: _erreurTel,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                prefixIcon: const Icon(Icons.phone),
+              ),
+            ),
+            const SizedBox(height: 15),
+            TextField(
+              controller: _nameController,
               textCapitalization: TextCapitalization.words,
               textInputAction: TextInputAction.done,
               onSubmitted: (_) => _valider(),
-              onChanged: (_) { if (_erreur != null) setState(() => _erreur = null); },
+              onChanged: (_) { if (_erreurNom != null) setState(() => _erreurNom = null); },
               decoration: InputDecoration(
-                labelText: widget.nomObligatoire ? "Nom du client" : "Nom du client (facultatif)",
+                labelText: "Nom du client",
                 hintText: "Nom du client",
-                errorText: _erreur,
+                errorText: _erreurNom,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 prefixIcon: const Icon(Icons.person),
               ),
