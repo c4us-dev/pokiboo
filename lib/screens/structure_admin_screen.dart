@@ -1,3 +1,4 @@
+import '../widgets/collecte_client_tile.dart';
 import 'fidelite_screen.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'package:flutter/material.dart';
@@ -200,6 +201,10 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 ),
               ),
             ),
+
+            // 🔹 Infos des clients : nom et numéro demandés (ou non) à chaque vente
+            if (Droits.peut(Droits.reglages))
+              CollecteClientTile(structureId: widget.structureId),
 
             // 🔹 Stock & Inventaire
             if (isSubValid && _structureData?.stockAlerte == true && Droits.peut(Droits.stockVoir))
