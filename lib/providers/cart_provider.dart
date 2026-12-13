@@ -92,6 +92,12 @@ class CartProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// Retire la ligne entière du panier.
+  void removeItem(String productId) {
+    _structuresCarts[_currentStructureId]?.remove(productId);
+    notifyListeners();
+  }
+
   void clearCart() {
     _structuresCarts[_currentStructureId]?.clear();
     notifyListeners();
