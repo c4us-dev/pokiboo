@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/images_adaptees.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
@@ -21,7 +22,7 @@ Widget _photoBusiness(BuildContext context, String chemin, {double iconeTaille =
   final erreur = Center(child: Icon(Icons.image_not_supported_outlined, size: iconeTaille, color: AppColors.subtle));
   if (chemin.startsWith('http')) {
     return CachedNetworkImage(
-      imageUrl: chemin,
+      imageUrl: ImagesAdaptees.url(chemin, largeur),
       fit: BoxFit.cover,
       memCacheWidth: largeur,
       fadeInDuration: const Duration(milliseconds: 150),
@@ -307,6 +308,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                 final XFile? pickedFile = await _picker.pickImage(
                   source: ImageSource.gallery,
                   imageQuality: 80,
+                  maxWidth: 1600,
+                  maxHeight: 1600,
                 );
                 if (pickedFile != null) {
                   setStateDialog(() {
@@ -1031,7 +1034,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     Widget image = repli;
     if (photoPath != null && photoPath.isNotEmpty) {
       image = photoPath.startsWith('http')
-          ? CachedNetworkImage(imageUrl: photoPath, fit: BoxFit.cover, memCacheWidth: 200,
+          ? CachedNetworkImage(imageUrl: ImagesAdaptees.url(photoPath, 160), fit: BoxFit.cover, memCacheWidth: 200,
               placeholder: (_, __) => repli, errorWidget: (_, __, ___) => repli)
           : Image.file(File(photoPath), fit: BoxFit.cover, cacheWidth: 200, errorBuilder: (_, __, ___) => repli);
     }

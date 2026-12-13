@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/images_adaptees.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
@@ -33,7 +34,7 @@ class AvatarUtilisateur extends StatelessWidget {
     if (photoUrl == null) return initiales;
     return ClipOval(
       child: CachedNetworkImage(
-        imageUrl: photoUrl!,
+        imageUrl: ImagesAdaptees.url(photoUrl!, taille * MediaQuery.of(context).devicePixelRatio),
         width: taille,
         height: taille,
         fit: BoxFit.cover,

@@ -150,7 +150,7 @@ Future<File?> choisirPhoto(BuildContext context) async {
   );
   if (source == null) return null;
   // Photo réduite à l'envoi : téléversement plus rapide sur réseau mobile
-  final img = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 1600);
+  final img = await ImagePicker().pickImage(source: source, imageQuality: 80, maxWidth: 1600, maxHeight: 1600);
   return img == null ? null : File(img.path);
 }
 
