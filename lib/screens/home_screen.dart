@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/session_jeton.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'package:pokiboo/services/database/database_helper.dart';
 import 'package:pokiboo/theme/app_theme.dart';
@@ -104,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _handleStartup() async {
     _rafraichirDroits();
+    SessionJeton.renouvelerSiNecessaire();
     try {
       final prefs = await SharedPreferences.getInstance();
       final String? savedUserId = prefs.getString('userId');
@@ -425,6 +427,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // La base locale est gardée : ventes non envoyées et connexion hors ligne.
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('userId');
+    await SessionJeton.oublier();
     if (mounted) {
       Navigator.pushAndRemoveUntil(
           context,

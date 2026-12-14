@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 import 'database/database_helper.dart';
 import 'network_checker.dart';
+import 'session_jeton.dart';
 
 /// Service gérant la synchronisation bidirectionnelle (File d'attente locale vers serveur,
 /// et récupération des données distantes par structure vers SQLite).
@@ -213,7 +214,8 @@ class SyncService {
       final code = res.statusCode;
       if (code >= 200 && code < 300) return const _Resultat.ok();
       final detail = res.body.length > 200 ? res.body.substring(0, 200) : res.body;
-      final transitoire = code >= 500 || code == 408 || code == 429;
+      // 401 : session refusée (reconnexion demandée) ; l'action reste en attente et repartira ensuite
+      final transitoire = code >= 500 || code == 408 || code == 429 || code == 401;
       return transitoire
           ? _Resultat.transitoire("Erreur serveur $code")
           : _Resultat.definitif("Refusé par le serveur ($code) $detail".trim());
@@ -408,6 +410,11 @@ class SyncService {
       );
 
       if (response.statusCode == 200) {
+        // Nouveau PIN : jeton neuf pour ce téléphone (les autres appareils sont déconnectés)
+        try {
+          final corps = jsonDecode(utf8.decode(response.bodyBytes));
+          if (corps is Map) await SessionJeton.enregistrer(userId, corps['token']?.toString());
+        } catch (_) {}
         return true;
       }
 

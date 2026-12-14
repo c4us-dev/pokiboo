@@ -1,4 +1,5 @@
 import 'package:pokiboo/services/droits.dart';
+import 'package:pokiboo/services/session_jeton.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,6 +32,8 @@ Future<void> main() async {
   final connecte = (prefs.getString('userId') ?? '').isNotEmpty;
   // Fonctionnalités du profil connecté (gardées sur le téléphone : valables hors connexion)
   await Droits.charger();
+  // Jeton de connexion (envoyé avec chaque requête)
+  await SessionJeton.charger();
 
   runApp(
     MultiProvider(
@@ -54,6 +57,7 @@ class MyApp extends StatelessWidget {
       title: 'Pokiboo',
       theme: AppTheme.light,
       scaffoldMessengerKey: messagerGlobal,
+      navigatorKey: navigateurGlobal,
       // Contrôle de version : bloque si trop ancienne, propose la mise à jour sinon
       builder: (context, child) => PorteMiseAJour(child: child ?? const SizedBox.shrink()),
 
