@@ -90,8 +90,9 @@ class Droits {
   /// Avant la gestion des profils par le super-admin : mêmes accès qu'avant (comme le web).
   static Set<String> _historiques(String? profil) {
     final p = (profil ?? '').toLowerCase();
-    const vente = {caisse, venteCredit, ventesHistorique, stockVoir};
-    const gestion = {...vente, stock, catalogue, depenses, tableauBord};
+    // Vente : seulement ses propres ventes (pas d'historique de l'équipe)
+    const vente = {caisse, venteCredit, stockVoir};
+    const gestion = {...vente, ventesHistorique, stock, catalogue, depenses, tableauBord};
     const admin = {...gestion, venteAnnuler, equipe, reglages, paie};
     // Propriétaire : « Administrateur » (anciennement « Super admin ») ; membre « Gérant »
     if (p.contains('super') || p.trim() == 'administrateur') return {...admin, business};
