@@ -1,8 +1,12 @@
+import '../utils/abonnement.dart';
+
 class StructureModel {
   final String idStructure;
   final String nomStructure;
   final String? planStructure;
   final DateTime? endSub;
+  final double? cout;
+  final int gracePeriode;
   final bool isActive;
   final int priorite;
 
@@ -25,6 +29,8 @@ class StructureModel {
     required this.nomStructure,
     this.planStructure,
     this.endSub,
+    this.cout,
+    this.gracePeriode = 0,
     required this.isActive,
     required this.priorite,
     required this.smsAlerte,
@@ -47,6 +53,8 @@ class StructureModel {
       nomStructure: json['nomStructure'] ?? '',
       planStructure: json['planStructure'],
       endSub: json['endSub'] != null ? DateTime.tryParse(json['endSub'].toString()) : null,
+      cout: double.tryParse('${json['cout'] ?? ''}'),
+      gracePeriode: int.tryParse('${json['gracePeriode'] ?? ''}') ?? 0,
       isActive: json['active'] ?? json['isActive'] ?? true,
       priorite: int.tryParse(json['priorite']?.toString() ?? '0') ?? 0,
 
@@ -67,9 +75,9 @@ class StructureModel {
     );
   }
 
+  /// Abonnement en cours, délai de grâce compris (une offre gratuite n'expire pas).
   bool get isSubscriptionValid {
     if (!isActive) return false;
-    if (endSub == null) return true;
-    return DateTime.now().isBefore(endSub!);
+    return !Abonnement.expire({'endSub': endSub?.toIso8601String(), 'cout': cout, 'gracePeriode': gracePeriode});
   }
 }

@@ -13,6 +13,7 @@ import '../models/subscription_plan.dart';
 import 'structure_admin_screen.dart';
 import '../services/paie_service.dart';
 import '../utils/format.dart';
+import '../utils/abonnement.dart';
 import 'subscription_screen.dart';
 
 /// Photo d'un business : cache disque (pas de re-téléchargement à chaque ouverture)
@@ -166,15 +167,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     );
   }
 
-  bool _isExpired(dynamic s) {
-    if (s['cout'] != null && (s['cout'] == 0.0 || s['cout'] == 0)) return false;
-    if (s['endSub'] == null) return true;
-    try {
-      return DateTime.now().isAfter(DateTime.parse(s['endSub'].toString()));
-    } catch (_) {
-      return true;
-    }
-  }
+  bool _isExpired(dynamic s) => s is Map && Abonnement.expire(s);
 
   String _parseLabel(dynamic item) {
     if (item == null) return '';
@@ -1078,7 +1071,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(AppSpace.radiusLg),
-        onTap: expired ? null : () => _navigateToAdmin(s),
+        // Expiré : l'administration s'ouvre encore, limitée aux catégories et produits
+        onTap: () => _navigateToAdmin(s),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 8, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

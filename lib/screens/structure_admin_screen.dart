@@ -1,3 +1,4 @@
+import '../utils/abonnement.dart';
 import '../widgets/collecte_client_tile.dart';
 import 'fidelite_screen.dart';
 import 'package:pokiboo/services/droits.dart';
@@ -91,6 +92,10 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
         child: Column(
           children: [
             _buildWelcomeCard(),
+            if (!isSubValid) ...[
+              const SizedBox(height: 16),
+              _bandeauExpire(),
+            ],
             const SizedBox(height: 30),
 
             // 🔹 Tableau de bord principal
@@ -167,8 +172,8 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
                 ),
               ),
 
-            // 🔹 Catégories et produits
-            if (isSubValid && Droits.peut(Droits.catalogue))
+            // 🔹 Catégories et produits (restent accessibles après l'expiration de l'abonnement)
+            if (Droits.peut(Droits.catalogue))
               _buildMenuTile(
                 context,
                 icon: Icons.category_rounded,
@@ -207,7 +212,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               CollecteClientTile(structureId: widget.structureId),
 
             // 🔹 Stock & Inventaire
-            if (isSubValid && _structureData?.stockAlerte == true && Droits.peut(Droits.stockVoir))
+            if (_structureData?.stockAlerte == true && Droits.peut(Droits.stockVoir))
               _buildMenuTile(
                 context,
                 icon: Icons.inventory_2_rounded,
@@ -252,6 +257,26 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Abonnement expiré : seuls les catégories et les produits restent accessibles.
+  Widget _bandeauExpire() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.dangerSoft,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(Icons.lock_clock_rounded, color: AppColors.danger),
+        SizedBox(width: 10),
+        Expanded(
+          child: Text(Abonnement.messageExpire,
+              style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600, height: 1.35)),
+        ),
+      ]),
     );
   }
 
