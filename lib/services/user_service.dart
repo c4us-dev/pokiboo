@@ -1,3 +1,4 @@
+import 'package:pokiboo/services/session_jeton.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'dart:convert';
 import 'package:flutter/cupertino.dart';
@@ -150,6 +151,14 @@ class UserService {
     }
   }
 
+  /// Nouveau PIN : le serveur déconnecte les autres appareils et renvoie un jeton neuf pour celui-ci.
+  static Future<void> _garderJetonNeuf(String userId, http.Response response) async {
+    try {
+      final corps = jsonDecode(utf8.decode(response.bodyBytes));
+      if (corps is Map) await SessionJeton.enregistrer(userId, corps['token']?.toString());
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>> login(String identifier, String password) async {
     bool serverIsUp = await NetworkChecker.isBackendAccessible();
 
@@ -174,6 +183,8 @@ class UserService {
           if (userId != null) {
             final prefs = await SharedPreferences.getInstance();
             await prefs.setString('userId', userId);
+            // Jeton de connexion : envoyé ensuite avec chaque requête (absent avec un ancien serveur)
+            await SessionJeton.enregistrer(userId, data['token']?.toString());
 
             final String? profile = data['userProfile'];
             if (profile != null) {
@@ -215,8 +226,12 @@ class UserService {
 
             return data;
           }
+        } else if (response.statusCode == 429) {
+          // 5 codes faux : connexion bloquée quelques minutes (pas de repli hors ligne)
+          throw Exception('INVALID_CREDENTIALS|${utf8.decode(response.bodyBytes)}');
         } else if (response.statusCode == 401 || response.statusCode == 403) {
-          throw Exception('INVALID_CREDENTIALS|Identifiants invalides.');
+          final texte = utf8.decode(response.bodyBytes);
+          throw Exception('INVALID_CREDENTIALS|${texte.contains('Encore') ? texte : 'Identifiants invalides.'}');
         } else {
           throw Exception('HTTP_${response.statusCode}|Erreur de connexion au serveur (${response.statusCode}).');
         }
@@ -233,6 +248,8 @@ class UserService {
     if (localUser != null) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('userId', localUser['id'].toString());
+      // Hors ligne : pas de jeton neuf ; celui de la dernière connexion en ligne s'il est à cette personne
+      await SessionJeton.garderSiMemePersonne(localUser['id'].toString());
 
       if (localUser['userProfile'] != null) {
         await prefs.setString('userProfile', localUser['userProfile'].toString());
@@ -307,7 +324,10 @@ class UserService {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'newPassword': newPassword}),
       );
-      if (response.statusCode == 200) return true;
+      if (response.statusCode == 200) {
+        await _garderJetonNeuf(userId, response);
+        return true;
+      }
       throw Exception("HTTP_${response.statusCode}|Échec de la réinitialisation du mot de passe.");
     } catch (e) {
       debugPrint("Erreur réinitialisation mot de passe : $e");
@@ -324,7 +344,10 @@ class UserService {
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'newPassword': newPassword, if (oldPassword != null) 'oldPassword': oldPassword}),
       );
-      if (response.statusCode == 200) return true;
+      if (response.statusCode == 200) {
+        await _garderJetonNeuf(userId, response);
+        return true;
+      }
       throw Exception("HTTP_${response.statusCode}|Erreur lors de la modification du premier mot de passe.");
     } catch (e) {
       debugPrint("Erreur changement premier mot de passe : $e");
