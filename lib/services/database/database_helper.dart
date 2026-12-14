@@ -388,6 +388,13 @@ class DatabaseHelper {
           'phone1Structure': s['phone1Structure'],
           'villeStructure': s['villeStructure'],
           'endSub': s['endSub'],
+          // Offre et abonnement : nécessaires hors connexion (caisse bloquée si expiré, options du menu)
+          if (s['cout'] != null) 'cout': double.tryParse(s['cout'].toString()) ?? 0,
+          if (s['gracePeriode'] != null) 'gracePeriode': int.tryParse(s['gracePeriode'].toString()) ?? 0,
+          if (s['planStructure'] != null) 'planStructure': s['planStructure'].toString(),
+          for (final f in const ['stockAlerte', 'emailAlerte', 'smsAlerte', 'iaActive', 'dashboard', 'miniDashboard',
+              'dashboardWeb', 'userManagement', 'loyaltyAccess'])
+            if (s[f] != null) f: _parseBool(s[f]),
           'isActive': serverStatus,
           'lastUpdated': DateTime.now().toIso8601String(),
           'version': s['version'] ?? 0,
@@ -993,6 +1000,7 @@ class DatabaseHelper {
       if (data['photoStructure'] != null) 'photoStructure': data['photoStructure'].toString(),
 
       if (data['nombreUsers'] != null) 'nombreUsers': int.tryParse(data['nombreUsers'].toString()) ?? 0,
+      if (data['cout'] != null) 'cout': double.tryParse(data['cout'].toString()) ?? 0,
       if (data['gracePeriode'] != null) 'gracePeriode': int.tryParse(data['gracePeriode'].toString()) ?? 0,
       if (data['nombreJourSouscription'] != null) 'nombreJourSouscription': int.tryParse(data['nombreJourSouscription'].toString()) ?? 0,
       if (data['nombreCategorieParBusiness'] != null) 'nombreCategorieParBusiness': int.tryParse(data['nombreCategorieParBusiness'].toString()) ?? 0,

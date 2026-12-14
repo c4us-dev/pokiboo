@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/database/database_helper.dart';
 import '../services/network_checker.dart';
 import '../utils/constants.dart';
+import '../utils/abonnement.dart';
 import 'categories_screen.dart';
 import 'mon_espace_screen.dart';
 import 'home_screen.dart';
@@ -85,6 +86,14 @@ class _StructuresScreenState extends State<StructuresScreen> {
   }
 
   Future<void> _saveAndNavigate(dynamic structure) async {
+    if (structure is Map && Abonnement.expire(structure)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(Abonnement.messageExpire),
+        backgroundColor: AppColors.danger,
+        duration: Duration(seconds: 5),
+      ));
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     final idStr = (structure['idStructure'] ?? structure['id']).toString();
 
