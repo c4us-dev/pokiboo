@@ -375,7 +375,7 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
   void _applyFilters() {
     setState(() {
       filteredOrders = allOrders.where((order) =>
-          // Sans le droit « Consulter les ventes » : seulement ses propres commandes
+          // Sans le droit « Voir les ventes de toute l'équipe » : seulement ses propres commandes
           _visible(order) && _correspondRecherche(order) && _correspondDate(order)
           && (activeFilter == "TOUS" || _statut(order) == activeFilter)).toList();
     });
