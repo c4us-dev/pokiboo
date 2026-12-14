@@ -115,7 +115,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Mini Dashboard (Redirection vers MiniDashboardScreen)
-            if (isSubValid && _structureData?.miniDashboard == true && Droits.peut(Droits.tableauBord))
+            if (isSubValid && _structureData?.miniDashboard == true && Droits.peut(Droits.miniTableauBord))
               _buildMenuTile(
                 context,
                 icon: Icons.space_dashboard_rounded,
@@ -131,7 +131,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Assistant IA
-            if (isSubValid && _structureData?.iaActive == true)
+            if (isSubValid && _structureData?.iaActive == true && Droits.peut(Droits.assistantIa))
               _buildMenuTile(
                 context,
                 icon: Icons.auto_awesome_rounded,
@@ -192,7 +192,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Modes de paiement acceptés
-            if (Droits.peut(Droits.reglages))
+            if (Droits.peut(Droits.modesPaiement))
             _buildMenuTile(
               context,
               icon: Icons.account_balance_wallet_rounded,
@@ -208,7 +208,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
             ),
 
             // 🔹 Infos des clients : nom et numéro demandés (ou non) à chaque vente
-            if (Droits.peut(Droits.reglages))
+            if (Droits.peut(Droits.infosClients))
               CollecteClientTile(structureId: widget.structureId),
 
             // 🔹 Stock & Inventaire
@@ -240,7 +240,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Programme de Fidélité
-            if (isSubValid && _structureData?.loyaltyAccess == true && Droits.peut(Droits.reglages))
+            if (isSubValid && _structureData?.loyaltyAccess == true && Droits.peut(Droits.fidelite))
               _buildMenuTile(
                 context,
                 icon: Icons.card_giftcard_rounded,

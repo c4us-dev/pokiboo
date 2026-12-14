@@ -19,13 +19,19 @@ class Droits {
   static const catalogue = 'CATALOGUE';
   static const depenses = 'DEPENSES';
   static const tableauBord = 'TABLEAU_BORD';
+  static const miniTableauBord = 'MINI_TABLEAU_BORD';
+  static const fidelite = 'FIDELITE';
+  static const assistantIa = 'ASSISTANT_IA';
   static const paie = 'PAIE';
   static const equipe = 'EQUIPE';
   static const reglages = 'REGLAGES';
+  static const modesPaiement = 'MODES_PAIEMENT';
+  static const infosClients = 'INFOS_CLIENTS';
   static const business = 'BUSINESS';
 
   /// Fonctionnalités de l'espace d'administration (bouton « Admin »).
-  static const administration = [stock, catalogue, depenses, tableauBord, paie, equipe, reglages, business];
+  static const administration = [stock, catalogue, depenses, tableauBord, miniTableauBord, assistantIa, paie,
+    fidelite, equipe, reglages, modesPaiement, infosClients, business];
 
   static Set<String> _actuels = {};
   static String? _profil;
@@ -92,8 +98,8 @@ class Droits {
     final p = (profil ?? '').toLowerCase();
     // Vente : seulement ses propres ventes (pas d'historique de l'équipe)
     const vente = {caisse, venteCredit, stockVoir};
-    const gestion = {...vente, ventesHistorique, stock, catalogue, depenses, tableauBord};
-    const admin = {...gestion, venteAnnuler, equipe, reglages, paie};
+    const gestion = {...vente, ventesHistorique, stock, catalogue, depenses, tableauBord, miniTableauBord};
+    const admin = {...gestion, venteAnnuler, equipe, reglages, modesPaiement, infosClients, fidelite, assistantIa, paie};
     // Propriétaire : « Administrateur » (anciennement « Super admin ») ; membre « Gérant »
     if (p.contains('super') || p.trim() == 'administrateur') return {...admin, business};
     if (p.contains('admin') || p.contains('gérant') || p.contains('gerant')) return admin;
