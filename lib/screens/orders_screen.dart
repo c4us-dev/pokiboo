@@ -34,6 +34,8 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
   bool isLoading = true;
   String activeFilter = "TOUS";
   String? _monId;
+  /// Dernière relecture des droits (l'ouverture de l'écran compte : relus à l'accueil).
+  DateTime _droitsLe = DateTime.now();
   String _structureId = "";
 
   /// Mise à jour automatique : toutes les 20 s tant que l'écran est ouvert, et au retour dans l'app.
@@ -108,15 +110,24 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
   Future<void> _rafraichir() async {
     if (_rafraichit || _structureId.isEmpty || !mounted) return;
     setState(() => _rafraichit = true);
-    final ok = await SyncService().rafraichirCommandes(_structureId);
+    final change = await SyncService().rafraichirCommandes(_structureId);
     if (!mounted) return;
+    final ok = change != null;
     _enLigne = ok;
     if (ok) _majLe = DateTime.now();
-    // Droits relus en même temps : un droit retiré (ex. voir les ventes de l'équipe) s'applique
-    // en moins de 20 s, sans relancer l'application. Le rechargement ci-dessous refiltre la liste.
-    if (ok) await Droits.rafraichir();
-    if (!mounted) return;
-    await _rechargerLocal(signalerNouvelles: true);
+    // Droits relus toutes les 2 minutes (pas à chaque tour de 20 s) : un droit retiré s'applique
+    // sans relancer l'application, sans réveiller la radio du téléphone trop souvent.
+    var droitsChanges = false;
+    if (ok && DateTime.now().difference(_droitsLe) >= const Duration(minutes: 2)) {
+      _droitsLe = DateTime.now();
+      droitsChanges = await Droits.rafraichir();
+      if (!mounted) return;
+    }
+    if (change == true) {
+      await _rechargerLocal(signalerNouvelles: true); // relit et refiltre
+    } else if (droitsChanges) {
+      _applyFilters(); // mêmes ventes, autre filtre
+    }
     if (mounted) setState(() => _rafraichit = false);
   }
 

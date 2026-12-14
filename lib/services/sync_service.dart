@@ -277,8 +277,13 @@ class SyncService {
   /// Rafraîchissement léger de l'écran des ventes : envoie d'abord ce qui attend sur le téléphone,
   /// puis ne télécharge que les commandes modifiées depuis la dernière fois.
   /// Renvoie false si le serveur n'a pas répondu (hors connexion).
-  Future<bool> rafraichirCommandes(String codeStructure) async {
+  /// Résultat : null = échec (pas de réseau…), true = des ventes ont changé, false = rien de nouveau
+  /// (l'écran n'a alors rien à relire ni à redessiner : moins de travail pour le téléphone).
+  Future<bool?> rafraichirCommandes(String codeStructure) async {
     try {
+      final db = await _dbHelper.database;
+      final file = await db.rawQuery("SELECT COUNT(*) AS n FROM sync_queue WHERE status = 'PENDING' OR status IS NULL");
+      final envoisEnAttente = ((file.first['n'] as int?) ?? 0) > 0;
       await processQueue();
       final prefs = await SharedPreferences.getInstance();
       final cle = 'sync_depuis_commands_$codeStructure';
@@ -286,17 +291,34 @@ class SyncService {
       final url = Uri.parse("$_commandUrl/sync/$codeStructure")
           .replace(queryParameters: depuis == null ? null : {'lastSync': depuis});
       final r = await http.get(url, headers: {'Accept': 'application/json'}).timeout(const Duration(seconds: 15));
-      if (r.statusCode != 200) return false;
+      if (r.statusCode != 200) return null;
       final data = jsonDecode(utf8.decode(r.bodyBytes));
-      if (data is! List) return false;
-      if (data.isNotEmpty) await _dbHelper.syncCommandsLocal(data);
+      if (data is! List) return null;
+      // Le serveur renvoie aussi les 2 dernières minutes déjà reçues (marge) : on ne compte que le vrai nouveau
+      final nouveau = data.isNotEmpty && await _ventesDifferentes(data);
+      if (nouveau) await _dbHelper.syncCommandsLocal(data);
       final prochaine = _prochaineReference(data, depuis);
       if (prochaine != null) await prefs.setString(cle, prochaine);
-      return true;
+      return envoisEnAttente || nouveau;
     } catch (e) {
       debugPrint("⚠️ [SyncService] Rafraîchissement des ventes impossible : $e");
-      return false;
+      return null;
     }
+  }
+
+  /// Une des ventes reçues est-elle absente du téléphone ou différente (statut, date de mise à jour) ?
+  Future<bool> _ventesDifferentes(List<dynamic> recues) async {
+    final ids = recues.whereType<Map>().map((c) => '${c['id']}').toList();
+    if (ids.length != recues.length) return true;
+    final db = await _dbHelper.database;
+    final locales = await db.query('commands', columns: ['id', 'status', 'lastUpdated'],
+        where: 'id IN (${List.filled(ids.length, '?').join(',')})', whereArgs: ids);
+    final parId = {for (final l in locales) '${l['id']}': l};
+    for (final c in recues.cast<Map>()) {
+      final l = parId['${c['id']}'];
+      if (l == null || l['status'] != c['status'] || '${l['lastUpdated']}' != '${c['lastUpdated']}') return true;
+    }
+    return false;
   }
 
   /// Plus grande date lastUpdated reçue, moins 2 minutes ; sinon la référence précédente.
