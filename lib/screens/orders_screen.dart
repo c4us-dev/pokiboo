@@ -112,6 +112,10 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
     if (!mounted) return;
     _enLigne = ok;
     if (ok) _majLe = DateTime.now();
+    // Droits relus en même temps : un droit retiré (ex. voir les ventes de l'équipe) s'applique
+    // en moins de 20 s, sans relancer l'application. Le rechargement ci-dessous refiltre la liste.
+    if (ok) await Droits.rafraichir();
+    if (!mounted) return;
     await _rechargerLocal(signalerNouvelles: true);
     if (mounted) setState(() => _rafraichit = false);
   }
