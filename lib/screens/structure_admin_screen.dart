@@ -40,6 +40,15 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
 
   StructureModel? _structureData;
 
+  /// L'offre du business inclut la fonctionnalité, puis le profil l'a (voir Droits.peutDans).
+  bool _peut(String code) {
+    final d = _structureData;
+    if (d == null) return false;
+    return Droits.offreInclut(code, dashboard: d.dashboard, dashboardWeb: d.dashboardWeb, miniDashboard: d.miniDashboard,
+            userManagement: d.userManagement, loyaltyAccess: d.loyaltyAccess, iaActive: d.iaActive) &&
+        Droits.peut(code);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -99,7 +108,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
             const SizedBox(height: 30),
 
             // 🔹 Tableau de bord principal
-            if (isSubValid && _structureData?.dashboard == true && Droits.peut(Droits.tableauBord))
+            if (isSubValid && _peut(Droits.tableauBord))
               _buildMenuTile(
                 context,
                 icon: Icons.bar_chart_rounded,
@@ -115,7 +124,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Mini Dashboard (Redirection vers MiniDashboardScreen)
-            if (isSubValid && _structureData?.miniDashboard == true && Droits.peut(Droits.miniTableauBord))
+            if (isSubValid && _peut(Droits.miniTableauBord))
               _buildMenuTile(
                 context,
                 icon: Icons.space_dashboard_rounded,
@@ -131,7 +140,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Assistant IA
-            if (isSubValid && _structureData?.iaActive == true && Droits.peut(Droits.assistantIa))
+            if (isSubValid && _peut(Droits.assistantIa))
               _buildMenuTile(
                 context,
                 icon: Icons.auto_awesome_rounded,
@@ -226,7 +235,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Administration des utilisateurs (Vérifie uniquement isSubValid et userManagement)
-            if (isSubValid && _structureData?.userManagement == true && Droits.peut(Droits.equipe))
+            if (isSubValid && _peut(Droits.equipe))
               _buildMenuTile(
                 context,
                 icon: Icons.people_alt_rounded,
@@ -240,7 +249,7 @@ class _StructureAdminScreenState extends State<StructureAdminScreen> {
               ),
 
             // 🔹 Programme de Fidélité
-            if (isSubValid && _structureData?.loyaltyAccess == true && Droits.peut(Droits.fidelite))
+            if (isSubValid && _peut(Droits.fidelite))
               _buildMenuTile(
                 context,
                 icon: Icons.card_giftcard_rounded,

@@ -991,6 +991,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     for (final s in List.of(userStructures)) {
       final id = (s['idStructure'] ?? s['id'] ?? '').toString();
       if (id.isEmpty) continue;
+      // Tableau de bord hors de l'offre de ce business : pas de chiffres, même si le profil l'a
+      if (s is Map && s.containsKey('dashboard') && !Droits.peutDans(Map<String, dynamic>.from(s), Droits.tableauBord)) continue;
       try {
         final t = await PaieService().tableauDeBord(id, jour, jour);
         if (t != null && mounted) setState(() => _duJour[id] = t);

@@ -43,6 +43,32 @@ class Droits {
 
   static bool peutUn(Iterable<String> codes) => codes.any(_actuels.contains);
 
+  /// Option de l'offre qui inclut chaque fonctionnalité vendue selon l'offre (mêmes règles que le serveur
+  /// et le web) ; les autres fonctionnalités sont dans toutes les offres.
+  static bool offreInclut(String code, {bool dashboard = false, bool dashboardWeb = false, bool miniDashboard = false,
+      bool userManagement = false, bool loyaltyAccess = false, bool iaActive = false}) {
+    switch (code) {
+      case tableauBord: return dashboard || dashboardWeb;
+      case miniTableauBord: return miniDashboard;
+      case equipe: return userManagement;
+      case fidelite: return loyaltyAccess;
+      case assistantIa: return iaActive;
+      default: return true;
+    }
+  }
+
+  /// Règle d'affichage d'une fonctionnalité dans un business : l'offre du business doit l'inclure
+  /// (sinon jamais, même cochée dans le profil), puis le profil doit l'avoir. [business] : la structure
+  /// telle que renvoyée par le serveur (dashboard, miniDashboard, userManagement…).
+  static bool peutDans(Map<String, dynamic>? business, String code) {
+    final b = business ?? const {};
+    return offreInclut(code,
+            dashboard: b['dashboard'] == true, dashboardWeb: b['dashboardWeb'] == true,
+            miniDashboard: b['miniDashboard'] == true, userManagement: b['userManagement'] == true,
+            loyaltyAccess: b['loyaltyAccess'] == true, iaActive: b['iaActive'] == true) &&
+        peut(code);
+  }
+
   /// Peut remplir un panier : bouton PAYER (Encaisser) ou COMMANDER (Vente à crédit).
   static bool get vendre => peutUn(const [caisse, venteCredit]);
 
