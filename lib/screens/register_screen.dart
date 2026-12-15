@@ -56,7 +56,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _chargerProfils() async {
     try {
-      final liste = await Droits.profilsProposes();
+      // Business où le membre est ajouté : seuls les profils que son offre permet sont proposés
+      final prefs = await SharedPreferences.getInstance();
+      String? business = prefs.getString('codeStructure');
+      if (business == null || business.isEmpty) {
+        business = prefs.getString('selected_structure_id') ?? prefs.getString('current_structure_code');
+      }
+      final liste = await Droits.profilsProposes(business: business);
       if (!mounted || liste.isEmpty) return;
       setState(() {
         _profils = liste;
