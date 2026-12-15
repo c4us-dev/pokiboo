@@ -87,8 +87,11 @@ class Droits {
   }
 
   /// Profils qu'on peut donner à un membre d'équipe : [{nom, description, fonctionnalites}].
-  static Future<List<Map<String, dynamic>>> profilsProposes() async {
-    final r = await http.get(Uri.parse('$baseUrl/profil')).timeout(const Duration(seconds: 8));
+  /// Avec [business], seulement ceux que l'offre de ce business permet.
+  static Future<List<Map<String, dynamic>>> profilsProposes({String? business}) async {
+    final uri = Uri.parse('$baseUrl/profil').replace(
+        queryParameters: business == null || business.isEmpty ? null : {'business': business});
+    final r = await http.get(uri).timeout(const Duration(seconds: 8));
     if (r.statusCode != 200) throw Exception('Profils indisponibles (${r.statusCode})');
     return List<Map<String, dynamic>>.from(jsonDecode(utf8.decode(r.bodyBytes)) as List);
   }
