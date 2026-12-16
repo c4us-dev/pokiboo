@@ -153,6 +153,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     await prefs.setString('selected_structure_id', id);
     await prefs.setString('selected_structure_name', nom);
     await prefs.setString('codeStructure', s['codeStructure'] ?? s['code'] ?? '');
+    await Droits.pourBusiness(s is Map ? s : null);
     await prefs.reload();
 
     if (!mounted) return;

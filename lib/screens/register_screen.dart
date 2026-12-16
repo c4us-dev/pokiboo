@@ -341,8 +341,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       }
 
       bool phoneAvailable = await userService.checkPhoneAvailable(targetPhone);
-      if (!phoneAvailable) {
-        throw Exception("PHONE_EXISTS|Ce numéro de téléphone est déjà utilisé.");
+      // Ajout d'un membre : un numéro qui a déjà un compte Pokiboo rejoint l'équipe (pas de second compte)
+      if (!phoneAvailable && widget.isFromLogin) {
+        throw Exception("PHONE_EXISTS|Ce numéro a déjà un compte Pokiboo : connectez-vous avec votre code PIN.");
       }
 
       String finalPassword = widget.isFromLogin ? passwordController.text.trim() : _generateRandomPin();
@@ -364,6 +365,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
           if (widget.isFromLogin) {
             _showSnackBar("SUCCÈS|Compte administrateur configuré avec succès !", AppColors.success);
             Navigator.pop(context);
+          } else if (userService.dernierRattachement != null) {
+            _showSnackBar("SUCCÈS|${userService.dernierRattachement}", AppColors.success);
+            Navigator.pop(context, true);
           } else {
             _showShareOptions(targetPhone, targetName, finalPassword);
           }
