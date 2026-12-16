@@ -1,3 +1,4 @@
+import 'package:pokiboo/widgets/limite_offre.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
@@ -95,103 +96,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final random = Random();
     int pin = 1000 + random.nextInt(9000);
     return pin.toString();
-  }
-
-  void _showQuotaLimitDialog(AppException exception) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20.0),
-          ),
-          title: const Row(
-            children: [
-              Icon(Icons.warning_amber_rounded, color: AppColors.primary, size: 28),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  "Limite d'utilisateurs atteinte",
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.ink,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                exception.message,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.inkSoft,
-                  height: 1.4,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(0.08),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppColors.primary.withOpacity(0.2)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.workspace_premium_rounded, color: AppColors.primary, size: 20),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        "Passez à une formule supérieure pour débloquer la création de nouveaux comptes collaborateurs.",
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.ink,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                if (mounted) Navigator.pop(context);
-              },
-              child: const Text(
-                "Fermer",
-                style: TextStyle(color: AppColors.muted, fontWeight: FontWeight.bold),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                if (mounted) Navigator.pushNamed(context, '/subscription');
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                elevation: 0,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: const Text(
-                "Changer de plan",
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   String _buildMessageContent(String userName, String pin) {
@@ -378,10 +282,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       final appErr = AppException.fromRaw(e);
 
-      if (appErr.code == "QUOTA_EXCEEDED") {
-        _showQuotaLimitDialog(appErr);
+      if (appErr.estLimite) {
+        montrerLimiteOffre(context, appErr.message, titre: "Équipe complète pour votre offre");
       } else {
-        _showSnackBar("[${appErr.code}] ${appErr.message}", AppColors.danger);
+        _showSnackBar(appErr.message, AppColors.danger);
       }
     }
   }

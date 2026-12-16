@@ -200,6 +200,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
           (product['productPrice'] as num).toDouble(),
           imageUrl,
           1,
+          photoPath: product['photoPath']?.toString(),
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -702,6 +703,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with WidgetsBinding
                                 (p['productPrice'] as num).toDouble(),
                                 imageUrl,
                                 quantity,
+                                photoPath: p['photoPath']?.toString(),
                               );
                               Navigator.pop(context);
                             },

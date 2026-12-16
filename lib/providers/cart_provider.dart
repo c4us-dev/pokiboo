@@ -4,6 +4,9 @@ class CartItem {
   final String id;
   final String name;
   final String imageUrl;
+  /// Photo gardée sur le téléphone (catalogue hors connexion) : les produits lus de la base locale
+  /// n'ont que ce fichier, sans adresse web.
+  final String? photoPath;
   final double price;
   final int quantity;
 
@@ -11,6 +14,7 @@ class CartItem {
     required this.id,
     required this.name,
     required this.imageUrl,
+    this.photoPath,
     required this.price,
     required this.quantity,
   });
@@ -45,7 +49,7 @@ class CartProvider with ChangeNotifier {
     return items.values.fold(0.0, (sum, item) => sum + (item.price * item.quantity));
   }
 
-  void addItem(String productId, String name, double price, String imageUrl, int quantity) {
+  void addItem(String productId, String name, double price, String imageUrl, int quantity, {String? photoPath}) {
     final cart = _structuresCarts.putIfAbsent(_currentStructureId, () => {});
 
     if (cart.containsKey(productId)) {
@@ -55,6 +59,7 @@ class CartProvider with ChangeNotifier {
           id: existing.id,
           name: existing.name,
           imageUrl: existing.imageUrl,
+          photoPath: existing.photoPath ?? photoPath,
           price: existing.price,
           quantity: existing.quantity + quantity,
         ),
@@ -64,6 +69,7 @@ class CartProvider with ChangeNotifier {
         id: productId,
         name: name,
         imageUrl: imageUrl,
+        photoPath: photoPath,
         price: price,
         quantity: quantity,
       );
@@ -82,6 +88,7 @@ class CartProvider with ChangeNotifier {
           id: existing.id,
           name: existing.name,
           imageUrl: existing.imageUrl,
+          photoPath: existing.photoPath,
           price: existing.price,
           quantity: existing.quantity - 1,
         ),

@@ -6,7 +6,7 @@ class Abonnement {
 
   static const String messageExpire =
       "L'abonnement de ce business a expiré : seuls les catégories et les produits restent accessibles. "
-      "Contactez Pokiboo pour le renouveler.";
+      "Pour le renouveler, contactez Pokiboo sur WhatsApp au +226 61 61 61 34 ou à support@c4uslabs.io.";
 
   /// Fin de l'accès (fin + délai de grâce) ; null si pas de date ou offre gratuite.
   static DateTime? finAcces(Map<dynamic, dynamic> s) {

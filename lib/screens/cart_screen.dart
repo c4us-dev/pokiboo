@@ -268,8 +268,9 @@ class _CartScreenState extends State<CartScreen> {
               width: 60,
               height: 60,
               color: AppColors.surfaceAlt,
-              child: item.imageUrl.startsWith('http')
-                  ? ProductImageWidget(networkUrl: item.imageUrl, width: 60, height: 60)
+              // Photo du téléphone d'abord (catalogue local), sinon l'adresse web, comme dans le catalogue
+              child: item.imageUrl.startsWith('http') || (item.photoPath ?? '').trim().isNotEmpty
+                  ? ProductImageWidget(localPath: item.photoPath, networkUrl: item.imageUrl, width: 60, height: 60)
                   : const Icon(Icons.inventory_2_outlined, color: AppColors.subtle),
             ),
           ),
@@ -292,7 +293,7 @@ class _CartScreenState extends State<CartScreen> {
               child: Text("${item.quantity}", textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             ),
-            rond(Icons.add, () => cart.addItem(item.id, item.name, item.price, item.imageUrl, 1), plein: true),
+            rond(Icons.add, () => cart.addItem(item.id, item.name, item.price, item.imageUrl, 1, photoPath: item.photoPath), plein: true),
           ]),
         ]),
       ),
