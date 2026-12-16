@@ -169,7 +169,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       setState(() => _isLoading = false);
       final appErr = AppException.fromRaw(e);
-      _showSnackBar('[${appErr.code}] ${appErr.message}', AppColors.danger);
+      _showSnackBar(appErr.message, AppColors.danger);
     }
   }
 
@@ -369,7 +369,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     } catch (e) {
                       setDialogState(() => _isDialogLoading = false);
                       final appErr = AppException.fromRaw(e);
-                      _showSnackBar("[${appErr.code}] ${appErr.message}", AppColors.danger);
+                      _showSnackBar(appErr.message, AppColors.danger);
                     }
                   },
                   child: _isDialogLoading

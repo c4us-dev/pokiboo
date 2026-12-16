@@ -1,3 +1,5 @@
+import 'package:pokiboo/utils/app_exception.dart';
+import 'package:pokiboo/widgets/limite_offre.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:async';
@@ -9,7 +11,6 @@ import 'package:pokiboo/widgets/form_kit.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../services/product_service.dart';
-import 'package:pokiboo/screens/mon_espace_screen.dart';
 
 class AddProductScreen extends StatefulWidget {
   final String categoryId;
@@ -79,15 +80,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
   Future<void> _checkInitialConnectivity() async {
     final result = await Connectivity().checkConnectivity();
     if (mounted) setState(() => _isOnline = !result.contains(ConnectivityResult.none));
-  }
-
-  void _navigateToMonEspace() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const MonEspaceScreen(),
-      ),
-    );
   }
 
   void _generateAutomaticQrCode() async {
@@ -319,33 +311,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
     if (f != null && mounted) setState(() => _imageFile = f);
   }
 
-  void _showLimitReachedDialog(String errorMessage) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.workspace_premium_outlined, color: AppColors.primary, size: 32),
-        title: const Text("Limite de votre plan atteinte"),
-        content: Text(
-          "${errorMessage}\n\nPassez à un plan supérieur depuis Mon espace, ou contactez l'équipe Pokiboo.",
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.inkSoft),
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text("Plus tard")),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _navigateToMonEspace();
-            },
-            child: const Text("Voir mon plan"),
-          ),
-        ],
-      ),
-    );
-  }
-
-
   Future<void> _saveProduct() async {
     if (!_isOnline || _nameError != null) return;
     if (!_formKey.currentState!.validate()) return;
@@ -382,10 +347,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
       }
     } catch (e) {
       if (mounted) {
-        String errorMsg = e.toString().replaceAll("Exception: ", "");
+        final err = AppException.fromRaw(e);
+        final errorMsg = err.message;
 
-        if (errorMsg.contains("Limite atteinte") || errorMsg.contains("maximum")) {
-          _showLimitReachedDialog(errorMsg);
+        if (err.estLimite) {
+          montrerLimiteOffre(context, errorMsg);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text("Erreur : $errorMsg"), backgroundColor: AppColors.danger),

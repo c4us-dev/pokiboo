@@ -1,3 +1,5 @@
+import 'package:pokiboo/utils/app_exception.dart';
+import 'package:pokiboo/widgets/limite_offre.dart';
 import 'dart:io';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'dart:async';
@@ -5,7 +7,6 @@ import 'package:flutter/material.dart';
 import 'package:pokiboo/widgets/form_kit.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:pokiboo/services/cat_service.dart';
-import 'package:pokiboo/screens/mon_espace_screen.dart';
 
 class AddCategoryScreen extends StatefulWidget {
   final String structureId;
@@ -108,43 +109,6 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
   }
 
   // 🔹 Navigation vers MonEspaceScreen
-  void _navigateToMonEspace() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const MonEspaceScreen(),
-      ),
-    );
-  }
-
-  // 🔹 Dialogue d'alerte limite atteinte
-  void _showLimitReachedDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.workspace_premium_outlined, color: AppColors.primary, size: 32),
-        title: const Text("Limite de votre plan atteinte"),
-        content: Text(
-          "${"Le nombre maximum de catégories de votre plan est atteint."}\n\nPassez à un plan supérieur depuis Mon espace, ou contactez l'équipe Pokiboo.",
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: AppColors.inkSoft),
-        ),
-        actionsAlignment: MainAxisAlignment.center,
-        actions: [
-          TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text("Plus tard")),
-          FilledButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              _navigateToMonEspace();
-            },
-            child: const Text("Voir mon plan"),
-          ),
-        ],
-      ),
-    );
-  }
-
-
   Future<void> _saveCategory() async {
     if (!_isOnline || _nameError != null) return;
     if (!_formKey.currentState!.validate()) return;
@@ -171,10 +135,11 @@ class _AddCategoryScreenState extends State<AddCategoryScreen> {
       }
     } catch (e) {
       if (mounted) {
-        String errorMsg = e.toString().replaceAll("Exception: ", "");
+        final err = AppException.fromRaw(e);
+        final errorMsg = err.message;
 
-        if (errorMsg.contains("Limite atteinte") || errorMsg.contains("maximum")) {
-          _showLimitReachedDialog();
+        if (err.estLimite) {
+          montrerLimiteOffre(context, errorMsg);
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text("Erreur: $errorMsg"), backgroundColor: AppColors.danger),

@@ -151,6 +151,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   double.parse(prix.toString()),
                   imageUrl,
                   _quantity,
+                  photoPath: p['photoPath']?.toString(),
                 );
 
                 // Message de confirmation
