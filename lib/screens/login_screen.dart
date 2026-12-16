@@ -401,6 +401,8 @@ class _LoginScreenState extends State<LoginScreen> {
     await prefs.setString('last_sync_date', data['updatedAt'] ?? 'Jamais');
     if (data['structures'] != null) {
       await prefs.setString('cached_user_structures', jsonEncode(data['structures']));
+      // Profil de la personne dans le business ouvert à la connexion
+      await Droits.pourBusinessId(codeStructure);
     }
   }
 

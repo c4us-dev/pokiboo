@@ -11,6 +11,18 @@ import 'network_checker.dart';
 class UserService {
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
+  /// Route de gestion d'un membre, limitée au business ouvert (profil, salaire et état y sont propres).
+  Future<Uri> _dansLeBusiness(String url) async {
+    final prefs = await SharedPreferences.getInstance();
+    final biz = prefs.getString('selected_structure_id') ?? prefs.getString('codeStructure');
+    final u = Uri.parse(url);
+    return biz == null || biz.isEmpty ? u : u.replace(queryParameters: {...u.queryParameters, 'business': biz});
+  }
+
+  /// Message du serveur quand le numéro avait déjà un compte Pokiboo et l'a rattaché au business
+  /// (pas de nouveau compte ni de PIN) ; null pour un compte créé. Lu après [registerUser].
+  String? dernierRattachement;
+
   Future<bool> registerUser(
       String name,
       String phone,
@@ -62,6 +74,13 @@ class UserService {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        dernierRattachement = null;
+        try {
+          final d = jsonDecode(utf8.decode(response.bodyBytes));
+          if (d is Map && d['rattache'] == true) {
+            dernierRattachement = (d['message'] ?? "${d['userName'] ?? name} rejoint votre équipe avec son code PIN habituel.").toString();
+          }
+        } catch (_) {}
         return true;
       } else {
         String errorMessage = "Erreur lors de l'enregistrement";
@@ -289,7 +308,7 @@ class UserService {
   Future<bool> updateUser(String id, Map<String, dynamic> userData) async {
     try {
       final response = await http.put(
-        Uri.parse('$baseUrl/user/update/$id'),
+        await _dansLeBusiness('$baseUrl/user/update/$id'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode(userData),
       );
@@ -301,12 +320,13 @@ class UserService {
     }
   }
 
+  /// Active ou désactive la personne dans le business ouvert seulement (ses autres business ne changent pas).
   Future<bool> toggleUserStatus(String id, bool shouldEnable) async {
     final String action = shouldEnable ? "enable" : "disable";
 
     try {
       final response = await http.patch(
-        Uri.parse('$baseUrl/user/$action/$id'),
+        await _dansLeBusiness('$baseUrl/user/$action/$id'),
         headers: {'Content-Type': 'application/json'},
       );
       if (response.statusCode == 200 || response.statusCode == 204) return true;
@@ -356,7 +376,7 @@ class UserService {
   }
 
   Future<void> disableUser(String userId) async {
-    final url = Uri.parse('$baseUrl/user/disable/$userId');
+    final url = await _dansLeBusiness('$baseUrl/user/disable/$userId');
     try {
       final response = await http.patch(url);
       if (response.statusCode != 204) {
@@ -417,9 +437,10 @@ class UserService {
 
 
   /// Modifie le nom, le téléphone et le salaire de base d'un employé. Lève une exception lisible en cas d'échec.
+  /// Le salaire ne change que dans le business ouvert.
   Future<void> modifierEmploye(String id, String nom, String telephone, double? salaireBase) async {
     final r = await http.put(
-      Uri.parse('$baseUrl/user/update/$id'),
+      await _dansLeBusiness('$baseUrl/user/update/$id'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'userName': nom, 'userPhone': telephone, if (salaireBase != null) 'salaireBase': salaireBase}),
     );

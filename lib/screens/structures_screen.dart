@@ -100,6 +100,7 @@ class _StructuresScreenState extends State<StructuresScreen> {
     await prefs.setString('selected_structure_id', idStr);
     await prefs.setString('selected_structure_name', structure['nomStructure'] ?? 'Inconnu');
     await prefs.setString('codeStructure', structure['codeStructure'] ?? '');
+    await Droits.pourBusiness(structure);
 
     if (mounted) {
       Provider.of<CartProvider>(context, listen: false).setStructure(idStr);

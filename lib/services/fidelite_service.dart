@@ -56,11 +56,14 @@ class FideliteService {
 
   /// Mois de l'utilisateur, toutes boutiques (mois "AAAA-MM", en cours par défaut) : ventes, ristourne,
   /// salaire de base et total à recevoir. Hors connexion : le dernier résumé connu de ce mois, sinon null.
-  Future<Map<String, dynamic>?> monMois(String userId, {String? mois}) async {
-    final cle = 'mon_mois_${userId}_${mois ?? 'courant'}';
+  /// [business] : profil et salaire dans le business ouvert (par défaut : celui des préférences).
+  Future<Map<String, dynamic>?> monMois(String userId, {String? mois, String? business}) async {
     final prefs = await SharedPreferences.getInstance();
+    final biz = business ?? prefs.getString('selected_structure_id');
+    final cle = 'mon_mois_${userId}_${biz ?? ''}_${mois ?? 'courant'}';
     try {
-      final r = await http.get(Uri.parse('$baseUrl/fidelite/vendeur/$userId${mois != null ? '?mois=$mois' : ''}'));
+      final q = {if (mois != null) 'mois': mois, if (biz != null && biz.isNotEmpty) 'business': biz};
+      final r = await http.get(Uri.parse('$baseUrl/fidelite/vendeur/$userId').replace(queryParameters: q.isEmpty ? null : q));
       if (r.statusCode == 200) {
         final m = Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
         await prefs.setString(cle, jsonEncode(m));

@@ -62,11 +62,41 @@ class Droits {
   /// telle que renvoyée par le serveur (dashboard, miniDashboard, userManagement…).
   static bool peutDans(Map<String, dynamic>? business, String code) {
     final b = business ?? const {};
+    // Fonctionnalités de la personne dans CE business (son profil peut y être différent), sinon celles du profil ouvert
+    final miens = b['mesFonctionnalites'];
     return offreInclut(code,
             dashboard: b['dashboard'] == true, dashboardWeb: b['dashboardWeb'] == true,
             miniDashboard: b['miniDashboard'] == true, userManagement: b['userManagement'] == true,
             loyaltyAccess: b['loyaltyAccess'] == true, iaActive: b['iaActive'] == true) &&
-        peut(code);
+        (miens is List ? miens.map((e) => e.toString()).contains(code) : peut(code));
+  }
+
+  /// Business ouvert : une même personne peut être Gérant dans un business et Vente dans un autre.
+  /// On prend le profil et les fonctionnalités de ce business (donnés par le serveur avec la liste
+  /// des business et à la connexion) ; sans ces informations (ancien serveur), rien ne change.
+  static Future<void> pourBusiness(Map? business) async {
+    final profil = business?['monProfil']?.toString();
+    if (profil == null || profil.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('userProfile', profil);
+    await enregistrer(profil, business?['mesFonctionnalites']);
+  }
+
+  /// Idem à partir de l'identifiant ou du code du business, dans la liste gardée à la connexion.
+  static Future<void> pourBusinessId(String? idOuCode) async {
+    if (idOuCode == null || idOuCode.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final brut = prefs.getString('cached_user_structures');
+    if (brut == null) return;
+    try {
+      for (final s in jsonDecode(brut) as List) {
+        if (s is Map && (s['idStructure']?.toString() == idOuCode || s['codeStructure']?.toString() == idOuCode)) {
+          return pourBusiness(s);
+        }
+      }
+    } catch (e) {
+      debugPrint('Profil du business non lu : $e');
+    }
   }
 
   /// Peut remplir un panier : bouton PAYER (Encaisser) ou COMMANDER (Vente à crédit).
