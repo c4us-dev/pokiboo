@@ -45,6 +45,10 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
   bool _enLigne = true;
   DateTime? _majLe;
   Set<String> _idsConnus = {};
+  bool _listeLue = false;
+  /// Commandes à encaisser arrivées pendant que l'écran est ouvert : pastille « Nouvelle » jusqu'à leur ouverture.
+  final Set<String> _nouvelles = {};
+  final ScrollController _defilement = ScrollController();
 
   // Initialisation par défaut à la date du jour (sans l'heure pour comparer proprement les dates)
   DateTime? selectedDate = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
@@ -63,6 +67,7 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
     WidgetsBinding.instance.removeObserver(this);
     _minuteur?.cancel();
     _searchController.dispose();
+    _defilement.dispose();
     super.dispose();
   }
 
@@ -136,11 +141,15 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
     if (!mounted) return;
     final ids = data.map((o) => o['id'].toString()).toSet();
     // Nouvelles commandes à encaisser arrivées depuis la dernière mise à jour (pas les siennes)
-    final nouvelles = signalerNouvelles && _idsConnus.isNotEmpty
+    // Après une première lecture (même vide : la première commande du jour doit aussi être signalée)
+    final arrivees = signalerNouvelles && _listeLue
         ? data.where((o) => !_idsConnus.contains(o['id'].toString()) && _statut(o) == 'PENDING'
-            && o['userId'] != _monId && _visible(o)).length
-        : 0;
+            && o['userId'] != _monId && _visible(o)).toList()
+        : <dynamic>[];
+    final nouvelles = arrivees.length;
+    _nouvelles.addAll(arrivees.map((o) => o['id'].toString()));
     _idsConnus = ids;
+    _listeLue = true;
     setState(() {
       allOrders = data;
       _applyFilters();
@@ -149,11 +158,38 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(nouvelles == 1 ? "Nouvelle commande à encaisser" : "$nouvelles nouvelles commandes à encaisser"),
         backgroundColor: AppColors.warning,
-        action: SnackBarAction(label: "VOIR", textColor: Colors.white, onPressed: () {
-          setState(() => activeFilter = 'PENDING');
-          _applyFilters();
-        }),
+        action: SnackBarAction(label: "VOIR", textColor: Colors.white, onPressed: () => _voirNouvelles(arrivees)),
       ));
+    }
+  }
+
+  /// « VOIR » : montre les commandes arrivées, quels que soient la recherche, la date choisie (l'écran
+  /// ouvert la veille reste sur « Aujourd'hui » d'hier) et l'endroit de la liste ; une seule : on l'ouvre.
+  void _voirNouvelles(List<dynamic> arrivees) {
+    if (!mounted) return;
+    final jours = arrivees.map((o) => DateTime.tryParse('${o['orderDate'] ?? ''}'))
+        .map((d) => d == null ? null : DateTime(d.year, d.month, d.day)).toSet();
+    _searchController.removeListener(_applyFilters);
+    _searchController.clear();
+    _searchController.addListener(_applyFilters);
+    setState(() {
+      activeFilter = 'PENDING';
+      selectedDate = jours.length == 1 && jours.first != null ? jours.first : null;
+    });
+    _applyFilters();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_defilement.hasClients) {
+        _defilement.animateTo(0, duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      }
+    });
+    if (arrivees.length == 1) {
+      final id = arrivees.first['id'].toString();
+      // Boucle simple : firstWhere(orElse:) échoue sur une List<Map> vue comme List<dynamic>
+      dynamic actuelle = arrivees.first;
+      for (final o in allOrders) {
+        if (o['id'].toString() == id) { actuelle = o; break; }
+      }
+      _afficherDetail(actuelle);
     }
   }
 
@@ -323,6 +359,7 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
 
   /// Contenu de la commande en plein écran (bas de l'écran), avec le client s'il est connu.
   void _afficherDetail(dynamic order) {
+    if (_nouvelles.remove(order['id'].toString())) setState(() {});
     final client = [order['customerName'], order['customerNum']]
         .where((v) => v != null && v.toString().trim().isNotEmpty).join(' · ');
     showModalBottomSheet(
@@ -457,6 +494,7 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
                             children: [_listeVide()],
                           )
                         : ListView.separated(
+                            controller: _defilement,
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                             separatorBuilder: (_, __) => const SizedBox(height: 12),
@@ -687,6 +725,14 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
                   Text(fcfa(paye + reste), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17)),
                   const SizedBox(height: 4),
                   _pastilleStatut(status),
+                  if (_nouvelles.contains(order['id'].toString())) ...[
+                    const SizedBox(height: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
+                      child: const Text("Nouvelle", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ),
+                  ],
                 ]),
               ]),
               const SizedBox(height: 10),
