@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import '../utils/constants.dart';
 import '../services/structure_service.dart';
+import '../services/droits.dart';
 import 'structures_screen.dart';
 
 class AddStructureScreen extends StatefulWidget {
@@ -216,6 +217,10 @@ class _AddStructureScreenState extends State<AddStructureScreen> {
 
         final DatabaseHelper dbHelper = DatabaseHelper();
         await dbHelper.syncStructuresLocal([decodedStructure]);
+        // Son profil dans ce business (Administrateur, même si elle est vendeuse ailleurs)
+        if (decodedStructure is Map && decodedStructure['monProfil'] != null) {
+          await Droits.retenirBusiness(decodedStructure);
+        }
 
         if (structureId != null) {
           final Map<String, dynamic> userStructureRelation = {

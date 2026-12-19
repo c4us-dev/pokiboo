@@ -329,6 +329,10 @@ class StructureService {
         if (response.statusCode == 200) {
           final List<dynamic> data = jsonDecode(utf8.decode(response.bodyBytes));
           await _dbHelper.syncStructuresLocal(data);
+          // Profil de la personne dans chaque business (un business qu'elle vient de créer compris),
+          // pour ouvrir le bon profil même hors ligne
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString('cached_user_structures', jsonEncode(data));
           return data;
         }
       } catch (e) {
