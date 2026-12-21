@@ -858,7 +858,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
           ),
         ],
       ),
-      floatingActionButton: !Droits.peut(Droits.business) ? null : FloatingActionButton.extended(
+      // Tout compte peut créer son business (un employé ailleurs aussi) : il en sera l'Administrateur
+      floatingActionButton: FloatingActionButton.extended(
         onPressed: !isBackendAccessible
             ? null
             : () async {
@@ -1103,7 +1104,8 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                   ]),
                 ]),
               ),
-              if (Droits.peutUn(const [Droits.reglages, Droits.business]))
+              // Profil de la personne dans CE business (Administrateur ici, Vente ailleurs…)
+              if (Droits.peutDans(s, Droits.reglages) || Droits.peutDans(s, Droits.business))
                 PopupMenuButton<String>(
                   tooltip: "Plus d'actions",
                   onSelected: (val) => _handleMenuAction(val, s),
@@ -1116,7 +1118,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                         Text("Modifier"),
                       ]),
                     ),
-                    if (Droits.peut(Droits.business))
+                    if (Droits.peutDans(s, Droits.business))
                       PopupMenuItem(
                         value: active ? 'deactivate' : 'activate',
                         child: Row(children: [
@@ -1162,7 +1164,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Row(children: [
-                if (Droits.peut(Droits.business)) ...[
+                if (Droits.peutDans(s, Droits.business)) ...[
                   Expanded(
                     child: OutlinedButton.icon(
                       style: OutlinedButton.styleFrom(

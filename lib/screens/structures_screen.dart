@@ -12,6 +12,7 @@ import '../utils/constants.dart';
 import '../utils/abonnement.dart';
 import 'categories_screen.dart';
 import 'mon_espace_screen.dart';
+import 'subscription_screen.dart';
 import 'home_screen.dart';
 
 class StructuresScreen extends StatefulWidget {
@@ -45,6 +46,8 @@ class _StructuresScreenState extends State<StructuresScreen> {
   }
 
 
+  bool _admin = Droits.peutUn(Droits.administration);
+
   Future<void> fetchStructures() async {
     if (!mounted) return;
     setState(() => isRefreshing = true);
@@ -72,8 +75,10 @@ class _StructuresScreenState extends State<StructuresScreen> {
         // ordre stable (alphabétique) : la liste ne « saute » plus entre deux ouvertures
         ..sort((x, y) => '${x['nomStructure'] ?? ''}'.toLowerCase().compareTo('${y['nomStructure'] ?? ''}'.toLowerCase()));
 
+      final admin = await Droits.administreUnBusiness();
       if (mounted) {
         setState(() {
+          _admin = admin;
           allStructures = rawData; // Désactivation temporaire du filter isActive
           isLoading = false;
           isRefreshing = false;
@@ -119,8 +124,8 @@ class _StructuresScreenState extends State<StructuresScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Vérification élargie pour inclure admin, super_admin, etc.
-    final bool canAccessAdmin = Droits.peutUn(Droits.administration);
+    // Admin : elle gère au moins un de ses business (le profil peut changer d'un business à l'autre)
+    final bool canAccessAdmin = _admin;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -142,8 +147,16 @@ class _StructuresScreenState extends State<StructuresScreen> {
           child: _buildCurrentState(),
         ),
       ),
-      floatingActionButton: canAccessAdmin
+      floatingActionButton: !canAccessAdmin
+          // Tout compte peut créer son business (une vendeuse d'un autre business aussi)
           ? FloatingActionButton.extended(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionScreen()))
+                  .then((_) => fetchStructures()),
+              label: const Text("Créer mon business", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.add, color: Colors.white),
+              backgroundColor: AppColors.primary,
+            )
+          : FloatingActionButton.extended(
         // Au retour : un business désactivé, réactivé ou créé dans l'espace admin est pris en compte
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MonEspaceScreen()))
             .then((_) => fetchStructures()),
@@ -151,8 +164,7 @@ class _StructuresScreenState extends State<StructuresScreen> {
         icon: const Icon(Icons.admin_panel_settings_rounded, color: Colors.white),
         backgroundColor: AppColors.primary,
         elevation: 4,
-      )
-          : null,
+      ),
     );
   }
 

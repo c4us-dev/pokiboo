@@ -1,3 +1,4 @@
+import 'package:pokiboo/screens/login_screen.dart';
 import 'package:pokiboo/widgets/limite_offre.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'dart:io';
@@ -211,6 +212,40 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
   }
 
+  Future<void> _proposerEntrepriseAvecCeNumero(String telephone) async {
+    final continuer = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text("Ce numéro a déjà un compte", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        content: const Text(
+          "Vous travaillez peut-être déjà dans un business Pokiboo avec ce numéro.\n\n"
+          "Vous pouvez créer votre propre entreprise avec ce même numéro : "
+          "connectez-vous avec votre code PIN habituel, puis choisissez votre offre. "
+          "Vous en serez l'administrateur, et vos accès d'employé ne changent pas.",
+          style: TextStyle(fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text("Annuler", style: TextStyle(color: AppColors.muted)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text("CRÉER MON ENTREPRISE", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    if (continuer == true && mounted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => LoginScreen(telephone: telephone, creerEntreprise: true)),
+      );
+    }
+  }
+
   Future<void> handleRegister() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -246,8 +281,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
       bool phoneAvailable = await userService.checkPhoneAvailable(targetPhone);
       // Ajout d'un membre : un numéro qui a déjà un compte Pokiboo rejoint l'équipe (pas de second compte)
+      // Inscription depuis l'accueil : ce numéro travaille peut-être déjà dans un business (employé).
+      // Il garde son compte et son PIN et peut créer sa propre entreprise avec le même numéro.
       if (!phoneAvailable && widget.isFromLogin) {
-        throw Exception("PHONE_EXISTS|Ce numéro a déjà un compte Pokiboo : connectez-vous avec votre code PIN.");
+        if (mounted) setState(() => isLoading = false);
+        await _proposerEntrepriseAvecCeNumero(targetPhone);
+        return;
       }
 
       String finalPassword = widget.isFromLogin ? passwordController.text.trim() : _generateRandomPin();

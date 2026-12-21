@@ -365,15 +365,17 @@ class SyncService {
           })
               .toList();
 
-          await _dbHelper.syncUserStructuresLocal(relations);
-
-          // 3. Les structures elles-mêmes. userData['structures'] ne contient que les liens
-          // (id du lien, structureId, rôle) : les enregistrer comme structures créait des lignes vides.
+          // 3. Les structures elles-mêmes, enregistrées AVANT les liens : un lien vers un business
+          // encore absent du téléphone est refusé (clé étrangère) et faisait échouer toute la synchro.
+          // userData['structures'] ne contient que les liens (id du lien, structureId, rôle) :
+          // les enregistrer comme structures créait des lignes vides.
           final structResp = await http.get(Uri.parse("$_structureUrl/user/$userId"))
               .timeout(const Duration(seconds: 15));
           if (structResp.statusCode == 200) {
             await _dbHelper.syncStructuresLocal(jsonDecode(utf8.decode(structResp.bodyBytes)));
           }
+
+          await _dbHelper.syncUserStructuresLocal(relations);
 
           debugPrint("✅ [SyncService] Structures utilisateur et liens associés synchronisés : ${relations.length}");
         }

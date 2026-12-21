@@ -73,30 +73,63 @@ class Droits {
 
   /// Business ouvert : une même personne peut être Gérant dans un business et Vente dans un autre.
   /// On prend le profil et les fonctionnalités de ce business (donnés par le serveur avec la liste
-  /// des business et à la connexion) ; sans ces informations (ancien serveur), rien ne change.
+  /// des business et à la connexion). La liste lue sur le téléphone ne les a pas : on les reprend alors
+  /// de la dernière liste du serveur ; sans ces informations (ancien serveur), rien ne change.
   static Future<void> pourBusiness(Map? business) async {
-    final profil = business?['monProfil']?.toString();
+    var b = business;
+    if ((b?['monProfil'] ?? '').toString().isEmpty) {
+      b = await _enCache((business?['idStructure'] ?? business?['id'] ?? business?['codeStructure'])?.toString());
+    }
+    final profil = b?['monProfil']?.toString();
     if (profil == null || profil.isEmpty) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('userProfile', profil);
-    await enregistrer(profil, business?['mesFonctionnalites']);
+    await enregistrer(profil, b?['mesFonctionnalites']);
   }
 
   /// Idem à partir de l'identifiant ou du code du business, dans la liste gardée à la connexion.
   static Future<void> pourBusinessId(String? idOuCode) async {
-    if (idOuCode == null || idOuCode.isEmpty) return;
+    final b = await _enCache(idOuCode);
+    if (b != null) await pourBusiness(b);
+  }
+
+  /// Business que la personne vient de créer (le serveur y donne son profil) : ajouté à la liste gardée.
+  static Future<void> retenirBusiness(Map business) async {
     final prefs = await SharedPreferences.getInstance();
-    final brut = prefs.getString('cached_user_structures');
-    if (brut == null) return;
+    final id = business['idStructure']?.toString();
+    final liste = _liste(prefs.getString('cached_user_structures'))
+      ..removeWhere((s) => s['idStructure']?.toString() == id);
+    liste.add(business);
+    await prefs.setString('cached_user_structures', jsonEncode(liste));
+  }
+
+  /// La personne gère au moins un de ses business (profil d'administration là-bas), ou le profil ouvert le permet.
+  static Future<bool> administreUnBusiness() async {
+    if (peutUn(administration)) return true;
+    final prefs = await SharedPreferences.getInstance();
+    return _liste(prefs.getString('cached_user_structures')).any((s) {
+      final miens = s['mesFonctionnalites'];
+      return miens is List && miens.any((c) => administration.contains(c.toString()));
+    });
+  }
+
+  static List<Map> _liste(String? brut) {
+    if (brut == null) return [];
     try {
-      for (final s in jsonDecode(brut) as List) {
-        if (s is Map && (s['idStructure']?.toString() == idOuCode || s['codeStructure']?.toString() == idOuCode)) {
-          return pourBusiness(s);
-        }
-      }
+      return (jsonDecode(brut) as List).whereType<Map>().toList();
     } catch (e) {
-      debugPrint('Profil du business non lu : $e');
+      debugPrint('Liste des business non lue : $e');
+      return [];
     }
+  }
+
+  static Future<Map?> _enCache(String? idOuCode) async {
+    if (idOuCode == null || idOuCode.isEmpty) return null;
+    final prefs = await SharedPreferences.getInstance();
+    for (final s in _liste(prefs.getString('cached_user_structures'))) {
+      if (s['idStructure']?.toString() == idOuCode || s['codeStructure']?.toString() == idOuCode) return s;
+    }
+    return null;
   }
 
   /// Peut remplir un panier : bouton PAYER (Encaisser) ou COMMANDER (Vente à crédit).
