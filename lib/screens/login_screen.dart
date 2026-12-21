@@ -11,12 +11,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:pokiboo/services/user_service.dart';
 import 'package:pokiboo/services/structure_service.dart';
 import 'package:pokiboo/services/network_checker.dart';
+import 'package:pokiboo/services/sync_service.dart';
 import 'package:pokiboo/screens/register_screen.dart';
 import 'package:pokiboo/screens/subscription_screen.dart';
 import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  /// Numéro à pré-remplir (venu de l'inscription quand il a déjà un compte).
+  final String? telephone;
+
+  /// Après la connexion, ouvrir le choix de l'offre pour créer une entreprise à soi
+  /// (un employé qui veut aussi son propre business, avec le même numéro).
+  final bool creerEntreprise;
+
+  const LoginScreen({super.key, this.telephone, this.creerEntreprise = false});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -33,8 +41,31 @@ class _LoginScreenState extends State<LoginScreen> {
   final UserService _userService = UserService();
   final StructureService _structureService = StructureService();
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.telephone != null) _loginController.text = widget.telephone!;
+  }
+
   // ✅ OFFLINE-FIRST : Navigation rapide basée sur l'état local ou en ligne
   Future<void> _checkAndNavigate(String userId, String codeStructure, bool isOnlineTarget) async {
+    if (widget.creerEntreprise) {
+      // Synchro complète (comme à l'ouverture de l'accueil) : les business où la personne travaille
+      // déjà restent dans « Mes business » à côté de celui qu'elle va créer
+      if (isOnlineTarget && await NetworkChecker.isBackendAccessible()) {
+        try {
+          await SyncService().fullSynchronization(userId);
+        } catch (e) {
+          debugPrint('⚠️ Synchro avant création d\'entreprise : $e');
+        }
+      }
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const SubscriptionScreen(structureId: null)),
+      );
+      return;
+    }
     try {
       List<dynamic> structures;
       if (isOnlineTarget && await NetworkChecker.isBackendAccessible()) {
@@ -498,10 +529,12 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
-                          "Connectez-vous à votre tableau de bord",
+                        Text(
+                          widget.creerEntreprise
+                              ? "Ce numéro a déjà un compte Pokiboo. Entrez votre code PIN habituel pour créer votre entreprise avec ce même numéro."
+                              : "Connectez-vous à votre tableau de bord",
                           textAlign: TextAlign.center,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
                             color: AppColors.muted,
