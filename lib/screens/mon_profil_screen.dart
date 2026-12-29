@@ -285,7 +285,7 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(20, 12, 20, 24),
                 child: Text(
-                  "La ristourne est un pourcentage de vos ventes non annulées, fixé par l'administrateur de chaque boutique.",
+                  "La ristourne est un pourcentage de ce que vous encaissez : une vente payée compte tout de suite, une vente à crédit au fur et à mesure de ses règlements. Le taux est fixé par l'administrateur de chaque boutique.",
                   style: TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
               ),
