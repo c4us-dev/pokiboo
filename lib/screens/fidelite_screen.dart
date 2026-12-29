@@ -162,14 +162,14 @@ class _ReglagesState extends State<_Reglages> with AutomaticKeepAliveClientMixin
           icone: Icons.payments_rounded,
           couleur: AppColors.success,
           titre: 'Ristourne des vendeurs',
-          texte: 'Le vendeur qui enregistre une vente reçoit ce pourcentage de son montant, ajouté à son salaire de base en fin de mois.',
+          texte: 'Le vendeur qui enregistre une vente reçoit ce pourcentage de ce qui est encaissé (à crédit : au fur et à mesure des règlements), ajouté à son salaire de base en fin de mois.',
           actif: _ristourne,
           onChange: (v) => setState(() => _ristourne = v),
           contenu: [
             _Saisie(controller: _taux, label: 'Pourcentage de chaque vente (%)'),
             const SizedBox(height: 12),
             _Exemple(
-              texte: 'pour une vente de ${fcfa(_exemple)}, le vendeur reçoit ${fcfa(ristourne)}.',
+              texte: 'pour une vente de ${fcfa(_exemple)}, le vendeur reçoit ${fcfa(ristourne)} une fois la vente payée.',
               aide: "Le taux s'applique aux nouvelles ventes ; les ventes passées gardent celui du jour de la vente.",
             ),
           ],
@@ -386,7 +386,7 @@ class _RistournesState extends State<_Ristournes> with AutomaticKeepAliveClientM
                   Text(fcfa(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
                 ]),
                 const SizedBox(height: 4),
-                const Text('Salaire de base + ristourne des ventes non annulées du mois.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                const Text("Salaire de base + ristourne sur l'encaissé du mois.", style: TextStyle(fontSize: 12, color: AppColors.muted)),
               ]),
             );
           },
