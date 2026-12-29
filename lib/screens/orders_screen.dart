@@ -38,8 +38,8 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
   DateTime _droitsLe = DateTime.now();
   String _structureId = "";
 
-  /// Mise à jour automatique : toutes les 20 s tant que l'écran est ouvert, et au retour dans l'app.
-  static const _intervalle = Duration(seconds: 20);
+  /// Mise à jour automatique : toutes les 10 s tant que l'écran est ouvert, et au retour dans l'app.
+  static const _intervalle = Duration(seconds: 10);
   Timer? _minuteur;
   bool _rafraichit = false;
   bool _enLigne = true;
@@ -120,7 +120,7 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
     final ok = change != null;
     _enLigne = ok;
     if (ok) _majLe = DateTime.now();
-    // Droits relus toutes les 2 minutes (pas à chaque tour de 20 s) : un droit retiré s'applique
+    // Droits relus toutes les 2 minutes (pas à chaque tour de 10 s) : un droit retiré s'applique
     // sans relancer l'application, sans réveiller la radio du téléphone trop souvent.
     var droitsChanges = false;
     if (ok && DateTime.now().difference(_droitsLe) >= const Duration(minutes: 2)) {
