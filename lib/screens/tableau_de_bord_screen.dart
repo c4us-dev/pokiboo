@@ -146,10 +146,13 @@ class _TableauDeBordScreenState extends State<TableauDeBordScreen> {
       _section('Évolution', 'Ventes et dépenses (salaires compris)', _evolution(t)),
       if (voitPaie) _paie(t),
       _section('Encaissements par mode', null, _modes(Map<String, dynamic>.from(t['modes'] ?? {}))),
-      _section('Équipe', 'Ventes de la période · non réglées à ce jour', _equipe(t, voitPaie)),
-      _section('Commandes non réglées', '${fcfa(t['totalNonRegle'])} à recouvrer, les plus anciennes d\'abord', _nonReglees(t)),
-      _section('À vérifier', null, _aVerifier(av)),
-      _section('Produits les plus vendus', null, _produits(t)),
+      _repliable('equipe', 'Équipe', 'Ventes de la période · non réglées à ce jour', _nombreMembres(t, voitPaie), false,
+          () => _equipe(t, voitPaie)),
+      _repliable('nonReglees', 'Commandes non réglées', '${fcfa(t['totalNonRegle'])} à recouvrer, les plus anciennes d\'abord',
+          (t['nonReglees'] as List? ?? []).length, false, () => _nonReglees(t)),
+      _repliable('aVerifier', 'À vérifier', null, _nombreAVerifier(av), true, () => _aVerifier(av)),
+      _repliable('produits', 'Produits les plus vendus', null, (t['topProduits'] as List? ?? []).length, false,
+          () => _produits(t)),
     ];
   }
 
@@ -176,6 +179,68 @@ class _TableauDeBordScreenState extends State<TableauDeBordScreen> {
       );
 
   static const _vide = TextStyle(color: AppColors.muted);
+
+  /// Sections dépliées : fermées par défaut, gardées tant que l'application reste ouverte.
+  static final Set<String> _ouvertes = {};
+
+  /// Section repliable : titre, compteur (rouge si [alerte] et non nul) et flèche ; le contenu
+  /// n'est construit qu'une fois déplié.
+  Widget _repliable(String cle, String titre, String? sousTitre, int nombre, bool alerte, Widget Function() contenu) {
+    final ouverte = _ouvertes.contains(cle);
+    final rouge = alerte && nombre > 0;
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppSpace.radius), border: Border.all(color: AppColors.border)),
+      clipBehavior: Clip.antiAlias,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        InkWell(
+          onTap: () => setState(() => ouverte ? _ouvertes.remove(cle) : _ouvertes.add(cle)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(titre, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                  if (sousTitre != null) Text(sousTitre, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+                ]),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(
+                  color: rouge ? AppColors.dangerSoft : AppColors.surfaceAlt,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text('$nombre',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: rouge ? AppColors.danger : AppColors.muted)),
+              ),
+              const SizedBox(width: 6),
+              AnimatedRotation(
+                turns: ouverte ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: const Icon(Icons.expand_more_rounded, color: AppColors.muted),
+              ),
+            ]),
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          alignment: Alignment.topCenter,
+          child: ouverte
+              ? Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 14), child: contenu())
+              : const SizedBox(width: double.infinity),
+        ),
+      ]),
+    );
+  }
+
+  int _nombreMembres(Map<String, dynamic> t, bool voitPaie) => (t['equipe'] as List? ?? [])
+      .map((e) => Map<String, dynamic>.from(e))
+      .where((m) => _n(m['nombreVentes']) > 0 || _n(m['encaisse']) > 0 || _n(m['nonReglees']) > 0 || (voitPaie && _n(m['paieDue']) > 0))
+      .length;
+
+  int _nombreAVerifier(Map<String, dynamic> v) =>
+      (_n(v['qrSignales']) > 0 ? 1 : 0) + (_n(v['annulees']) > 0 ? 1 : 0) + (v['stockBas'] as List? ?? []).length;
 
   Widget _evolution(Map<String, dynamic> t) {
     final jours = (t['evolution'] as List? ?? []).map((e) => Map<String, dynamic>.from(e)).toList();
