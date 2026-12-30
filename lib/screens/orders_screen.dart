@@ -806,29 +806,27 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
                 info("En attente d'envoi (hors connexion)", couleur: AppColors.info),
               ],
               const SizedBox(height: 12),
-              Row(children: [
-                if (peutRegler || faireValider)
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: () => _showSettleDialog(order, parQr: faireValider),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        minimumSize: const Size(0, 46),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                      icon: Icon(faireValider ? Icons.qr_code_scanner : Icons.payments_outlined, size: 20),
-                      label: Text(faireValider ? "Faire valider" : "Encaisser ${fcfa(reste)}",
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
+              // Bouton principal sur toute la largeur, puis les petites actions : rien ne se coupe
+              if (peutRegler || faireValider) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => _showSettleDialog(order, parQr: faireValider),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      minimumSize: const Size(0, 46),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                  )
-                else
-                  const Spacer(),
-                const SizedBox(width: 6),
-                // Toucher la commande ouvre déjà le détail : « Modifier » prend sa place quand c'est permis
-                if (_peutModifier(order))
-                  _actionRonde(Icons.edit_outlined, "Modifier", () => _modifier(order))
-                else
-                  _actionRonde(Icons.list_alt, "Détail", () => _afficherDetail(order)),
+                    icon: Icon(faireValider ? Icons.qr_code_scanner : Icons.payments_outlined, size: 20),
+                    label: Text(faireValider ? "Faire valider" : "Encaisser ${fcfa(reste)}",
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                _actionRonde(Icons.list_alt, "Détail", () => _afficherDetail(order)),
+                if (_peutModifier(order)) _actionRonde(Icons.edit_outlined, "Modifier", () => _modifier(order)),
                 _actionRonde(Icons.print_outlined, "Reçu", () => _printReceipt(order)),
                 if (_peutAnnuler(order))
                   _actionRonde(Icons.close, "Annuler", () => _cancelOrdersHandler(order), couleur: AppColors.danger),
