@@ -754,14 +754,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ]);
   }
 
-  /// « Mes business » : l'entrée la plus utilisée, en grand et en couleur.
+  /// « Mes business » : l'entrée la plus utilisée, en grand, sur un orange clair.
   Widget _buildCarteBusiness() {
     return Material(
-      color: AppColors.primary,
-      borderRadius: BorderRadius.circular(AppSpace.radiusLg),
+      color: const Color(0xFFFFE3CF),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpace.radiusLg),
+        side: const BorderSide(color: Color(0xFFFBC9A5)),
+      ),
       clipBehavior: Clip.antiAlias,
-      elevation: 3,
-      shadowColor: AppColors.primary.withOpacity(0.35),
       child: InkWell(
         onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StructuresScreen()))
             .then((_) => _refreshPendingCount()),
@@ -773,18 +774,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Container(
                 width: 64,
                 height: 64,
-                decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.18), borderRadius: BorderRadius.circular(16)),
+                decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(16)),
                 child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36),
               ),
               const SizedBox(width: 16),
               const Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text("Mes business",
-                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: Colors.white)),
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: AppColors.ink)),
                   SizedBox(height: 4),
                   Text("Ventes, stock et commandes",
-                      style: TextStyle(color: Color(0xFFFFE4D1), fontSize: 14, fontWeight: FontWeight.w500)),
+                      style: TextStyle(color: Color(0xFF9A3F08), fontSize: 14, fontWeight: FontWeight.w500)),
                 ]),
               ),
               Container(
