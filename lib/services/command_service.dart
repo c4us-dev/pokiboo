@@ -122,6 +122,32 @@ class CommandService {
     return await _dbHelper.getLocalCommands(structureId);
   }
 
+  /// Modifie les articles d'une commande (connexion nécessaire : le serveur vérifie qui peut modifier,
+  /// garde les prix déjà pratiqués et ajuste le stock). Renvoie la commande à jour, ou lève une
+  /// exception avec le message à afficher.
+  Future<Map<String, dynamic>> modifierCommande(String orderId, List<Map<String, dynamic>> lignes) async {
+    if (!await NetworkChecker.isBackendAccessible()) {
+      throw Exception("Pas de connexion : la modification d'une commande demande Internet.");
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getString('userId');
+    final response = await http
+        .put(Uri.parse("$apiUrl/$orderId/modifier"),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({if (userId != null) 'userId': userId, 'items': lignes}))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      final data = Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));
+      await _dbHelper.syncCommandsLocal([data]);
+      return data;
+    }
+    String message = "Modification refusée";
+    try {
+      message = (jsonDecode(utf8.decode(response.bodyBytes))['message'] ?? message).toString();
+    } catch (_) {}
+    throw Exception(message);
+  }
+
   /// Annulation d'une commande avec gestion hybride online/offline
   /// Annule une commande. Renvoie null si c'est fait (ou mis en file sans connexion),
   /// sinon le message du serveur (par exemple : commande déjà payée).

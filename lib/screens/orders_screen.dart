@@ -1,3 +1,4 @@
+import 'modifier_commande_screen.dart';
 import 'package:pokiboo/services/droits.dart';
 import 'dart:async';
 import 'package:pokiboo/theme/app_theme.dart';
@@ -208,6 +209,23 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
     return status == 'PENDING' && paye <= 0 && _monId != null && order['userId'] == _monId;
   }
 
+  /// Modifier : la vendeuse sa commande tant qu'elle n'est pas validée (rien encaissé) ;
+  /// le caissier (droit Encaisser) toujours, sauf commande annulée. Le serveur vérifie aussi.
+  bool _peutModifier(dynamic order) {
+    final status = (order['status'] ?? 'PENDING').toString().toUpperCase();
+    if (status == 'CANCELLED' || order['isSynced'] == 0) return false;
+    if (Droits.peut(Droits.caisse)) return true;
+    return status == 'PENDING' && _nombre(order['totalAmount']) <= 0 && _monId != null && order['userId'] == _monId;
+  }
+
+  Future<void> _modifier(dynamic order) async {
+    final message = await Navigator.push<String>(context,
+        MaterialPageRoute(builder: (_) => ModifierCommandeScreen(commande: Map<String, dynamic>.from(order))));
+    if (message == null || !mounted) return;
+    _message(message, ok: true);
+    await _rechargerLocal(signalerNouvelles: false);
+  }
+
   Future<void> _cancelOrder(dynamic order) async {
     if (!_peutAnnuler(order)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Accès refusé."), backgroundColor: AppColors.danger));
@@ -380,11 +398,27 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
               Text(client.isEmpty ? "Client de passage" : client, style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 14),
               _detailArticles(order),
+              if (order['modifieeParNom'] != null) ...[
+                const SizedBox(height: 8),
+                Text("Modifiée par ${order['modifieeParNom']}", style: TextStyle(color: AppColors.muted, fontSize: 12)),
+              ],
               const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text("Fermer")),
-              ),
+              Row(children: [
+                Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text("Fermer"))),
+                if (_peutModifier(order)) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        _modifier(order);
+                      },
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text("Modifier"),
+                    ),
+                  ),
+                ],
+              ]),
             ]),
           ),
         ),
@@ -755,6 +789,10 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
                 const SizedBox(height: 4),
                 info("Encaissée par ${order['regleParNom']}${order['valideParQr'] == true ? ' (QR)' : ''}"),
               ],
+              if (order['modifieeParNom'] != null && status != 'CANCELLED') ...[
+                const SizedBox(height: 4),
+                info("Modifiée par ${order['modifieeParNom']}"),
+              ],
               if (status == 'CANCELLED' && order['annuleeParNom'] != null) ...[
                 const SizedBox(height: 4),
                 info("Annulée par ${order['annuleeParNom']}", couleur: AppColors.danger),
@@ -786,7 +824,11 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
                 else
                   const Spacer(),
                 const SizedBox(width: 6),
-                _actionRonde(Icons.list_alt, "Détail", () => _afficherDetail(order)),
+                // Toucher la commande ouvre déjà le détail : « Modifier » prend sa place quand c'est permis
+                if (_peutModifier(order))
+                  _actionRonde(Icons.edit_outlined, "Modifier", () => _modifier(order))
+                else
+                  _actionRonde(Icons.list_alt, "Détail", () => _afficherDetail(order)),
                 _actionRonde(Icons.print_outlined, "Reçu", () => _printReceipt(order)),
                 if (_peutAnnuler(order))
                   _actionRonde(Icons.close, "Annuler", () => _cancelOrdersHandler(order), couleur: AppColors.danger),
