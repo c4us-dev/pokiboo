@@ -77,6 +77,31 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   /// Dernière liste reçue du serveur (gardée pendant la session de l'app).
   static List<dynamic> _derniereListe = [];
 
+  /// Nom de chaque type de business, par identifiant : le business garde l'identifiant de son type.
+  static Map<String, String> _nomsTypes = {};
+
+  static Map<String, String> _indexerTypes(List<dynamic> types) => {
+        for (final t in types)
+          if (t is Map && t['id'] != null && (t['nomType'] ?? '').toString().trim().isNotEmpty)
+            t['id'].toString(): t['nomType'].toString().trim(),
+      };
+
+  Future<void> _chargerTypes() async {
+    final types = await _structureService.getAllTypeStructures();
+    final index = _indexerTypes(types);
+    if (index.isNotEmpty && mounted) setState(() => _nomsTypes = index);
+  }
+
+  /// Nom du type à afficher : jamais un identifiant brut.
+  String _nomDuType(dynamic valeur) {
+    final v = _parseLabel(valeur);
+    if (v.isEmpty) return '';
+    final nom = _nomsTypes[v];
+    if (nom != null) return nom;
+    final ressembleAUnId = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-').hasMatch(v);
+    return ressembleAUnId ? '' : v;
+  }
+
   /// Déclenche la synchronisation globale complète (Queue + Profil + Tables connexes)
   Future<void> _triggerFullSync() async {
     try {
@@ -109,7 +134,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
         setState(() => isBackendAccessible = online);
       }
       if (online) {
-        await _loadStructures();
+        await Future.wait([_loadStructures(), _chargerTypes()]);
       }
     } catch (e) {
       debugPrint(" Erreur lors de la vérification réseau : $e");
@@ -242,7 +267,13 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
       if (mounted) Navigator.pop(context);
     }
 
-    List<String> typesList = rawTypes.map((e) => _parseLabel(e)).where((e) => e.isNotEmpty).toSet().toList();
+    // Liste injoignable (hors ligne) : on garde celle déjà connue.
+    var nomsTypes = _indexerTypes(rawTypes);
+    if (nomsTypes.isEmpty) {
+      nomsTypes = _nomsTypes;
+    } else {
+      _nomsTypes = nomsTypes;
+    }
 
     List<String> villesList = rawVilles.map((e) => _parseLabel(e)).where((e) => e.isNotEmpty).toSet().toList();
 
@@ -276,12 +307,22 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
     final TextEditingController rueController = TextEditingController(text: rueParDefaut);
     final TextEditingController gpsController = TextEditingController(text: gpsParDefaut);
 
-    String? selectedType = typeParDefaut.isNotEmpty ? typeParDefaut : null;
+    // Le business garde l'identifiant de son type ; un ancien business peut avoir gardé le nom.
+    String? selectedType = typeParDefaut.isEmpty
+        ? null
+        : nomsTypes.containsKey(typeParDefaut)
+            ? typeParDefaut
+            : nomsTypes.entries
+                .firstWhere((e) => e.value.toLowerCase() == typeParDefaut.toLowerCase(),
+                    orElse: () => MapEntry(typeParDefaut, ''))
+                .key;
+    // Type introuvable dans la liste : il reste choisi, affiché sous un libellé neutre.
+    final typesList = Map<String, String>.of(nomsTypes);
+    if (selectedType != null && !typesList.containsKey(selectedType)) {
+      typesList[selectedType] = _nomDuType(selectedType).isEmpty ? 'Type actuel' : _nomDuType(selectedType);
+    }
     String? selectedVille = villeParDefaut.isNotEmpty ? villeParDefaut : null;
 
-    if (selectedType != null && selectedType.isNotEmpty && !typesList.contains(selectedType)) {
-      typesList.add(selectedType);
-    }
     if (selectedVille != null && selectedVille.isNotEmpty && !villesList.contains(selectedVille)) {
       villesList.add(selectedVille);
     }
@@ -460,7 +501,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                               ),
                               const SizedBox(height: 16),
                               DropdownButtonFormField<String>(
-                                value: typesList.contains(selectedType) ? selectedType : null,
+                                value: typesList.containsKey(selectedType) ? selectedType : null,
                                 isExpanded: true,
                                 hint: const Text("Sélectionnez le type"),
                                 decoration: InputDecoration(
@@ -478,10 +519,10 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                                       borderRadius: BorderRadius.circular(12),
                                       borderSide: const BorderSide(color: AppColors.primary, width: 2)),
                                 ),
-                                items: typesList.map((String type) {
+                                items: typesList.entries.map((t) {
                                   return DropdownMenuItem<String>(
-                                    value: type,
-                                    child: Text(type, overflow: TextOverflow.ellipsis),
+                                    value: t.key,
+                                    child: Text(t.value, overflow: TextOverflow.ellipsis),
                                   );
                                 }).toList(),
                                 onChanged: (val) {
@@ -1056,7 +1097,7 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
   Widget _buildProCard(Map<String, dynamic> s) {
     final String id = (s['idStructure'] ?? s['id'] ?? s['structureId'] ?? '').toString();
     final String nom = s['nomStructure'] ?? s['nom'] ?? 'Business sans nom';
-    final String type = _parseLabel(s['typeStructure'] ?? s['nomType'] ?? s['type']);
+    final String type = _nomDuType(s['typeStructure'] ?? s['nomType'] ?? s['type']);
     final String ville = _parseLabel(s['villeStructure'] ?? s['nomVille'] ?? s['ville']);
     final String? photoPath =
         _parseLabel(s['structPhotoUrl'] ?? s['photoStructure'] ?? s['photo'] ?? s['logo'] ?? s['image']);
@@ -1171,11 +1212,17 @@ class _MonEspaceScreenState extends State<MonEspaceScreen> {
                         foregroundColor: expired ? AppColors.danger : AppColors.inkSoft,
                         side: BorderSide(color: expired ? AppColors.danger : AppColors.border),
                         minimumSize: const Size.fromHeight(46),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () => _changerAbonnement(s, id),
                       icon: const Icon(Icons.card_membership_rounded, size: 18),
-                      label: Text(expired ? "Renouveler" : "Abonnement", style: const TextStyle(fontWeight: FontWeight.w700)),
+                      // Sur une seule ligne : réduit plutôt que coupé (« Abonnemen / t »)
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(expired ? "Renouveler" : "Abonnement",
+                            maxLines: 1, softWrap: false, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
