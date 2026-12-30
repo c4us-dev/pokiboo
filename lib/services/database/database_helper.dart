@@ -12,7 +12,7 @@ class DatabaseHelper {
   static Database? _database;
 
   // Version globale de la base de données (Passage en v5 pour intégrer les règles de fidélité et segments)
-  static const int _dbVersion = 10;
+  static const int _dbVersion = 11;
 
   factory DatabaseHelper() => _instance;
 
@@ -161,6 +161,14 @@ class DatabaseHelper {
         debugPrint(" [DB MIGRATION WARNING] commands.annuleeParNom : $e");
       }
     }
+    // Migration de v10 vers v11 : qui a modifié la commande en dernier
+    if (oldVersion < 11) {
+      try {
+        await db.execute('ALTER TABLE commands ADD COLUMN modifieeParNom TEXT');
+      } catch (e) {
+        debugPrint(" [DB MIGRATION WARNING] commands.modifieeParNom : $e");
+      }
+    }
   }
 
   /// Insère la ligne, ou met à jour seulement les colonnes fournies si elle existe déjà.
@@ -265,7 +273,7 @@ class DatabaseHelper {
         '''CREATE TABLE products (id TEXT PRIMARY KEY, productName TEXT, productPrice REAL, prixAchat REAL, productDescription TEXT, productQte REAL, stockAlert REAL, productQrCode TEXT, codeStructure TEXT, categoryId TEXT, isActive INTEGER, lastUpdated TEXT, photoPath TEXT, version INTEGER, deleted INTEGER DEFAULT 0)''');
 
     await db.execute(
-        '''CREATE TABLE commands (id TEXT PRIMARY KEY, customerName TEXT, status TEXT, totalAmount REAL, totalCredit REAL, codeStructure TEXT, paymentMethod TEXT, orderDate TEXT, lastUpdated TEXT, version INTEGER, deleted INTEGER DEFAULT 0, isSynced INTEGER DEFAULT 0, userName TEXT, userId TEXT, customerNum TEXT, pointsAttribues REAL, regleParNom TEXT, valideParQr INTEGER, validationSignalee INTEGER, annuleeParNom TEXT)''');
+        '''CREATE TABLE commands (id TEXT PRIMARY KEY, customerName TEXT, status TEXT, totalAmount REAL, totalCredit REAL, codeStructure TEXT, paymentMethod TEXT, orderDate TEXT, lastUpdated TEXT, version INTEGER, deleted INTEGER DEFAULT 0, isSynced INTEGER DEFAULT 0, userName TEXT, userId TEXT, customerNum TEXT, pointsAttribues REAL, regleParNom TEXT, valideParQr INTEGER, validationSignalee INTEGER, annuleeParNom TEXT, modifieeParNom TEXT)''');
 
     await db.execute('''
       CREATE TABLE customers (
@@ -604,6 +612,7 @@ class DatabaseHelper {
             if (cmd['valideParQr'] != null) 'valideParQr': _parseBool(cmd['valideParQr']),
             if (cmd['validationSignalee'] != null) 'validationSignalee': _parseBool(cmd['validationSignalee']),
             if (cmd['annuleeParNom'] != null) 'annuleeParNom': cmd['annuleeParNom'],
+            if (cmd['modifieeParNom'] != null) 'modifieeParNom': cmd['modifieeParNom'],
             'lastUpdated': cmd['lastUpdated'] ?? DateTime.now().toIso8601String(),
             'version': cmd['version'] ?? 0,
             'deleted': _parseBool(cmd['deleted']),
@@ -672,7 +681,7 @@ class DatabaseHelper {
         c.id AS cmd_id, c.customerName, c.status, c.totalAmount, c.totalCredit, 
         c.codeStructure, c.paymentMethod, c.orderDate, c.lastUpdated, c.version, 
         c.deleted, c.isSynced, c.userName, c.userId, c.customerNum, c.pointsAttribues,
-        c.regleParNom, c.valideParQr, c.validationSignalee, c.annuleeParNom,
+        c.regleParNom, c.valideParQr, c.validationSignalee, c.annuleeParNom, c.modifieeParNom,
         cl.id AS line_id, cl.productId, cl.productName, cl.quantity, cl.unitPrice
       FROM commands c
       LEFT JOIN command_lines cl ON c.id = cl.commandId
@@ -707,6 +716,7 @@ class DatabaseHelper {
           'valideParQr': row['valideParQr'] == 1,
           'validationSignalee': row['validationSignalee'] == 1,
           'annuleeParNom': row['annuleeParNom'],
+          'modifieeParNom': row['modifieeParNom'],
           'items': <Map<String, dynamic>>[],
         };
       }
