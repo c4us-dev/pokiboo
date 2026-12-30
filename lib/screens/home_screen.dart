@@ -723,16 +723,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _buildMenuGrid() {
     final tuiles = [
-      _buildMenuCard(
-        "Mes business",
-        "Ventes, stock et commandes",
-        Icons.storefront_rounded,
-        AppColors.primary,
-        AppColors.primarySoft,
-        () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StructuresScreen()))
-            .then((_) => _refreshPendingCount()),
-        principal: true,
-      ),
+      _buildCarteBusiness(),
       _buildMenuCard(
         "Synchroniser",
         _syncEnCours
@@ -763,8 +754,53 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ]);
   }
 
-  Widget _buildMenuCard(String title, String subtitle, IconData icon, Color color, Color fond, VoidCallback onTap,
-      {bool principal = false}) {
+  /// « Mes business » : l'entrée la plus utilisée, en grand et en couleur.
+  Widget _buildCarteBusiness() {
+    return Material(
+      color: AppColors.primary,
+      borderRadius: BorderRadius.circular(AppSpace.radiusLg),
+      clipBehavior: Clip.antiAlias,
+      elevation: 3,
+      shadowColor: AppColors.primary.withOpacity(0.35),
+      child: InkWell(
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StructuresScreen()))
+            .then((_) => _refreshPendingCount()),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 132),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+            child: Row(children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.18), borderRadius: BorderRadius.circular(16)),
+                child: const Icon(Icons.storefront_rounded, color: Colors.white, size: 36),
+              ),
+              const SizedBox(width: 16),
+              const Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text("Mes business",
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22, color: Colors.white)),
+                  SizedBox(height: 4),
+                  Text("Ventes, stock et commandes",
+                      style: TextStyle(color: Color(0xFFFFE4D1), fontSize: 14, fontWeight: FontWeight.w500)),
+                ]),
+              ),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                child: const Icon(Icons.arrow_forward_rounded, color: AppColors.primary, size: 22),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMenuCard(String title, String subtitle, IconData icon, Color color, Color fond, VoidCallback onTap) {
     final icone = Container(
       width: 44,
       height: 44,
@@ -788,18 +824,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: principal
-              ? Row(children: [
-                  icone,
-                  const SizedBox(width: 14),
-                  Expanded(child: textes),
-                  const Icon(Icons.arrow_forward_rounded, color: AppColors.primary),
-                ])
-              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  icone,
-                  const SizedBox(height: 14),
-                  textes,
-                ]),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            icone,
+            const SizedBox(height: 14),
+            textes,
+          ]),
         ),
       ),
     );
