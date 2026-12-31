@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pokiboo/theme/app_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/product_service.dart';
+import '../utils/format.dart';
 import 'scanner_screen.dart'; // 🔹 Importation de votre écran de scan
 
 class StockAlertScreen extends StatefulWidget {
@@ -189,6 +190,133 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
     );
   }
 
+  static const _motifs = ['Casse', 'Périmé', 'Vol / manquant', 'Abîmé', 'Autre'];
+
+  static double _n(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? 0}') ?? 0.0;
+
+  /// Perte de stock : la quantité sort du stock et sa valeur (prix d'achat, sinon de vente) devient une dépense.
+  void _showPerteDialog(Map<String, dynamic> product) {
+    final qteController = TextEditingController();
+    final noteController = TextEditingController();
+    String motif = _motifs.first;
+    bool envoi = false;
+    String? erreur;
+    final stock = _n(product['productQte']);
+    final achat = _n(product['prixAchat']);
+    final prix = achat > 0 ? achat : _n(product['productPrice']);
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
+        final q = double.tryParse(qteController.text.replaceAll(',', '.')) ?? 0;
+        final montant = (q * prix).round();
+        Future<void> valider() async {
+          if (q <= 0) return setSheet(() => erreur = "Indiquez la quantité perdue.");
+          if (q > stock) return setSheet(() => erreur = "La perte dépasse le stock actuel (${stock.toStringAsFixed(stock % 1 == 0 ? 0 : 1)}).");
+          setSheet(() { envoi = true; erreur = null; });
+          try {
+            final d = await ProductService().enregistrerPerte('${product['id']}', q, motif, noteController.text);
+            if (!mounted || !ctx.mounted) return;
+            Navigator.pop(ctx);
+            _loadData();
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text("Perte enregistrée : ${fcfa(_n(d['amount']))} ajoutés aux dépenses."),
+              backgroundColor: AppColors.success,
+            ));
+          } catch (e) {
+            setSheet(() { envoi = false; erreur = e.toString().replaceFirst('Exception: ', ''); });
+          }
+        }
+
+        return Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom, top: 20, left: 20, right: 20),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text("Enregistrer une perte",
+                  style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 5),
+              Text("${product['productName'] ?? 'Produit'} (Stock actuel : ${product['productQte'] ?? 0})",
+                  style: const TextStyle(color: AppColors.muted, fontSize: 14)),
+              const SizedBox(height: 16),
+              const Text("Motif", style: TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final m in _motifs)
+                  ChoiceChip(
+                    label: Text(m),
+                    selected: motif == m,
+                    onSelected: envoi ? null : (_) => setSheet(() => motif = m),
+                    selectedColor: AppColors.ink,
+                    labelStyle: TextStyle(color: motif == m ? Colors.white : AppColors.ink, fontWeight: FontWeight.w600),
+                    showCheckmark: false,
+                  ),
+              ]),
+              const SizedBox(height: 16),
+              TextField(
+                controller: qteController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                autofocus: true,
+                onChanged: (_) => setSheet(() => erreur = null),
+                decoration: InputDecoration(
+                  labelText: "Quantité perdue",
+                  helperText: q > 0 ? "Stock après la perte : ${(stock - q).clamp(0, double.infinity).toStringAsFixed((stock - q) % 1 == 0 ? 0 : 1)}" : null,
+                  prefixIcon: const Icon(Icons.remove_circle_outline, color: AppColors.danger),
+                  filled: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteController,
+                maxLength: 120,
+                decoration: InputDecoration(
+                  labelText: "Précision (facultatif)",
+                  hintText: "Ex. caisse tombée à la livraison",
+                  filled: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
+              ),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: AppColors.danger.withOpacity(0.08), borderRadius: BorderRadius.circular(12)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Expanded(child: Text("Ajouté aux dépenses", style: TextStyle(color: AppColors.danger, fontWeight: FontWeight.w700))),
+                    Text(fcfa(montant.toDouble()), style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w900, fontSize: 16)),
+                  ]),
+                  Text("${qteController.text.isEmpty ? 0 : qteController.text} × ${fcfa(prix)} ${achat > 0 ? "(prix d'achat)" : "(prix de vente : pas de prix d'achat)"}",
+                      style: const TextStyle(color: AppColors.danger, fontSize: 12)),
+                ]),
+              ),
+              if (erreur != null) ...[
+                const SizedBox(height: 10),
+                Text(erreur!, style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.danger,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: envoi ? null : valider,
+                  child: envoi
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                      : const Text("ENREGISTRER LA PERTE", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              const SizedBox(height: 20),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
@@ -314,7 +442,20 @@ class _StockAlertScreenState extends State<StockAlertScreen> {
                   ),
               ],
             ),
-            trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
+            trailing: Droits.peut(Droits.stock)
+                ? Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: "Entrée de stock",
+                      icon: const Icon(Icons.add_box_outlined, color: AppColors.primary),
+                      onPressed: () => _showUpdateDialog(item),
+                    ),
+                    IconButton(
+                      tooltip: "Perte (casse, périmé, vol…)",
+                      icon: const Icon(Icons.indeterminate_check_box_outlined, color: AppColors.danger),
+                      onPressed: _n(item['productQte']) > 0 ? () => _showPerteDialog(item) : null,
+                    ),
+                  ])
+                : const Icon(Icons.chevron_right, color: AppColors.muted),
           ),
         );
       },
