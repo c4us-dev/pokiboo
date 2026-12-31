@@ -148,6 +148,28 @@ class CommandService {
     throw Exception(message);
   }
 
+  /// Le caissier confirme avoir rendu au client la somme due après une modification (connexion nécessaire).
+  Future<void> confirmerRestitution(String orderId) async {
+    if (!await NetworkChecker.isBackendAccessible()) {
+      throw Exception("Pas de connexion : réessayez quand Internet revient.");
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getString('userId');
+    final response = await http
+        .put(Uri.parse("$apiUrl/$orderId/restitue"),
+            headers: {'Content-Type': 'application/json'}, body: jsonEncode({if (userId != null) 'userId': userId}))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      await _dbHelper.syncCommandsLocal([Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)))]);
+      return;
+    }
+    String message = "Action refusée";
+    try {
+      message = (jsonDecode(utf8.decode(response.bodyBytes))['message'] ?? message).toString();
+    } catch (_) {}
+    throw Exception(message);
+  }
+
   /// Annulation d'une commande avec gestion hybride online/offline
   /// Annule une commande. Renvoie null si c'est fait (ou mis en file sans connexion),
   /// sinon le message du serveur (par exemple : commande déjà payée).
