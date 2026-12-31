@@ -4,6 +4,7 @@ import '../services/command_service.dart';
 import '../services/database/database_helper.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../widgets/product_image_widget.dart';
 
 /// Modification des articles d'une commande : quantités, articles retirés ou ajoutés.
 /// Les articles déjà vendus gardent leur prix ; les nouveaux prennent le prix du catalogue.
@@ -30,6 +31,7 @@ class _Ligne {
 class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
   final _lignes = <_Ligne>[];
   bool _envoi = false;
+  List<Map<String, dynamic>> _produits = const [];
 
   static double _n(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? 0}') ?? 0.0;
 
@@ -76,27 +78,48 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
       _lignes.add(_Ligne(it['productId']?.toString(), '${it['productName'] ?? 'Article'}', _n(it['unitPrice']), q,
           quantiteAvant: q));
     }
+    _chargerProduits();
+  }
+
+  /// Catalogue local du business : photos des lignes et choix des articles à ajouter.
+  Future<void> _chargerProduits() async {
+    final produits = await DatabaseHelper().getProductsByStructureLocal('${_c['codeStructure'] ?? ''}');
+    if (mounted) setState(() => _produits = produits);
+  }
+
+  /// Produit du catalogue d'une ligne : par identifiant, sinon par nom.
+  Map<String, dynamic>? _produitDe(String? id, String nom) {
+    for (final p in _produits) {
+      if (id != null && '${p['id']}' == id) return p;
+    }
+    final n = nom.trim().toLowerCase();
+    for (final p in _produits) {
+      if ('${p['productName'] ?? ''}'.trim().toLowerCase() == n) return p;
+    }
+    return null;
   }
 
   Future<void> _ajouter() async {
-    final produits = await DatabaseHelper().getProductsByStructureLocal('${_c['codeStructure'] ?? ''}');
+    if (_produits.isEmpty) await _chargerProduits();
     if (!mounted) return;
-    final choisi = await showModalBottomSheet<Map<String, dynamic>>(
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => _ChoixProduit(produits: produits),
+      builder: (_) => _ChoixProduit(
+        produits: _produits,
+        quantiteDe: (p) => _lignes.where((l) => l.productId != null && l.productId == '${p['id']}').firstOrNull?.quantite ?? 0,
+        onAjout: (p) => setState(() {
+          final id = p['id']?.toString();
+          final deja = _lignes.where((l) => l.productId != null && l.productId == id).firstOrNull;
+          if (deja != null) {
+            deja.quantite++;
+          } else {
+            _lignes.add(_Ligne(id, '${p['productName'] ?? 'Article'}', _n(p['productPrice']), 1));
+          }
+        }),
+      ),
     );
-    if (choisi == null) return;
-    setState(() {
-      final id = choisi['id']?.toString();
-      final deja = _lignes.where((l) => l.productId != null && l.productId == id).firstOrNull;
-      if (deja != null) {
-        deja.quantite++;
-      } else {
-        _lignes.add(_Ligne(id, '${choisi['productName'] ?? 'Article'}', _n(choisi['productPrice']), 1));
-      }
-    });
   }
 
   Future<void> _enregistrer() async {
@@ -213,9 +236,15 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
             child: Icon(icone, size: 20, color: onTap == null ? AppColors.subtle : AppColors.ink),
           ),
         );
+    final produit = _produitDe(l.productId, l.nom);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       child: Row(children: [
+        Opacity(
+          opacity: retiree ? 0.4 : 1,
+          child: _Photo(produit: produit, taille: 46),
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(l.nom,
@@ -288,11 +317,34 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
   }
 }
 
-/// Liste des produits du business, avec recherche.
+/// Photo d'un produit (fichier local, sinon réseau), avec repli sur une icône.
+class _Photo extends StatelessWidget {
+  final Map<String, dynamic>? produit;
+  final double? taille;
+
+  const _Photo({required this.produit, this.taille});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = produit;
+    return ProductImageWidget(
+      key: ValueKey("photo_${p?['id']}_$taille"),
+      localPath: p?['photoPath']?.toString(),
+      networkUrl: '${p?['photo'] ?? p?['productPhotoUrl'] ?? ''}',
+      width: taille,
+      height: taille,
+      borderRadius: taille == null ? null : BorderRadius.circular(10),
+    );
+  }
+}
+
+/// Grille des produits du business, avec photo et recherche. Reste ouverte pour en ajouter plusieurs.
 class _ChoixProduit extends StatefulWidget {
   final List<Map<String, dynamic>> produits;
+  final int Function(Map<String, dynamic>) quantiteDe;
+  final void Function(Map<String, dynamic>) onAjout;
 
-  const _ChoixProduit({required this.produits});
+  const _ChoixProduit({required this.produits, required this.quantiteDe, required this.onAjout});
 
   @override
   State<_ChoixProduit> createState() => _ChoixProduitState();
@@ -311,13 +363,17 @@ class _ChoixProduitState extends State<_ChoixProduit> {
       child: Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: SizedBox(
-          height: MediaQuery.of(context).size.height * 0.75,
+          height: MediaQuery.of(context).size.height * 0.8,
           child: Column(children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 18, 20, 8),
-              child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text("Ajouter un article", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 8, 4),
+              child: Row(children: [
+                const Expanded(
+                    child: Text("Ajouter un article", style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("Terminé", style: TextStyle(fontWeight: FontWeight.w800))),
+              ]),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -328,28 +384,69 @@ class _ChoixProduitState extends State<_ChoixProduit> {
                     prefixIcon: Icon(Icons.search), hintText: "Rechercher un produit", border: OutlineInputBorder()),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
             Expanded(
               child: liste.isEmpty
                   ? const Center(child: Text("Aucun produit", style: TextStyle(color: AppColors.muted)))
-                  : ListView.separated(
+                  : GridView.builder(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.74),
                       itemCount: liste.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1),
-                      itemBuilder: (_, i) {
-                        final p = liste[i];
-                        final stock = (p['productQte'] is num) ? (p['productQte'] as num).round() : null;
-                        return ListTile(
-                          title: Text('${p['productName'] ?? 'Article'}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: stock == null ? null : Text("$stock en stock"),
-                          trailing: Text(fcfa((p['productPrice'] as num?)?.toDouble() ?? 0),
-                              style: const TextStyle(fontWeight: FontWeight.w800)),
-                          onTap: () => Navigator.pop(context, p),
-                        );
-                      },
+                      itemBuilder: (_, i) => _tuile(liste[i]),
                     ),
             ),
           ]),
         ),
+      ),
+    );
+  }
+
+  Widget _tuile(Map<String, dynamic> p) {
+    final stock = (p['productQte'] is num) ? (p['productQte'] as num).round() : null;
+    final dans = widget.quantiteDe(p);
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: dans > 0 ? AppColors.primary : AppColors.border, width: dans > 0 ? 1.5 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          widget.onAjout(p);
+          setState(() {});
+        },
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
+            child: Stack(fit: StackFit.expand, children: [
+              _Photo(produit: p),
+              if (dans > 0)
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(20)),
+                    child: Text('$dans', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
+                  ),
+                ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${p['productName'] ?? 'Article'}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+              Text(fcfa((p['productPrice'] as num?)?.toDouble() ?? 0),
+                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+              if (stock != null)
+                Text("Stock $stock",
+                    style: TextStyle(fontSize: 11, color: stock <= 0 ? AppColors.danger : AppColors.muted,
+                        fontWeight: stock <= 0 ? FontWeight.w700 : FontWeight.w500)),
+            ]),
+          ),
+        ]),
       ),
     );
   }
