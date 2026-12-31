@@ -458,7 +458,6 @@ class UserService {
   /// [pin] est demandé si le numéro ou l'e-mail change. Renvoie le compte à jour ; lève une Exception avec le message du serveur.
   Future<Map<String, dynamic>> mesInformations({
     required String nom,
-    required String telephone,
     String? email,
     String? pin,
   }) async {
@@ -473,7 +472,6 @@ class UserService {
             headers: {'Content-Type': 'application/json'},
             body: jsonEncode({
               'userName': nom,
-              'userPhone': telephone,
               'userEmail': (email == null || email.trim().isEmpty) ? null : email.trim(),
               if (pin != null && pin.isNotEmpty) 'pin': pin,
             }))
@@ -481,11 +479,10 @@ class UserService {
     if (r.statusCode == 200) {
       final u = Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
       await prefs.setString('userName', '${u['userName'] ?? nom}');
-      await prefs.setString('userPhone', '${u['userPhone'] ?? telephone}');
       await prefs.setString('userEmail', '${u['userEmail'] ?? ''}');
-      // Connexion hors ligne : le compte local suit le nouveau nom et le nouveau numéro
+      // Connexion hors ligne : le compte local suit le nouveau nom et le nouvel e-mail
       final db = await DatabaseHelper().database;
-      await db.update('users', {'userName': u['userName'], 'userPhone': u['userPhone'], 'userEmail': u['userEmail']},
+      await db.update('users', {'userName': u['userName'], 'userEmail': u['userEmail']},
           where: 'id = ?', whereArgs: [id]);
       return u;
     }
