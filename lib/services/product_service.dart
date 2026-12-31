@@ -5,6 +5,7 @@ import 'package:pokiboo/utils/constants.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:pokiboo/services/api_http.dart' as http;
 import 'network_checker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class ProductService {
   final apiUrl = '$baseUrl/product';
@@ -128,6 +129,37 @@ class ProductService {
   }
 
   // --- 3. GESTION DU STOCK (DÉDUCTION / VENTE) ---
+  /// Perte (casse, périmé, vol…) : sort du stock et devient une dépense « Pertes » (connexion nécessaire).
+  /// Renvoie la dépense créée (montant dans `amount`).
+  Future<Map<String, dynamic>> enregistrerPerte(String productId, double quantite, String motif, String note) async {
+    if (!await NetworkChecker.isBackendAccessible()) {
+      throw Exception("Pas de connexion : une perte s'enregistre avec Internet (elle crée une dépense).");
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getString('userId');
+    final response = await http
+        .post(Uri.parse("$apiUrl/perte"),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'productId': productId,
+              'quantity': quantite,
+              'motif': motif,
+              if (note.trim().isNotEmpty) 'note': note.trim(),
+              if (userId != null) 'userId': userId,
+            }))
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      await _dbHelper.updateProductStock(productId, quantite);
+      return Map<String, dynamic>.from(jsonDecode(utf8.decode(response.bodyBytes)));
+    }
+    String message = "Perte refusée";
+    try {
+      final d = jsonDecode(utf8.decode(response.bodyBytes));
+      message = (d['message'] ?? d['error'] ?? message).toString();
+    } catch (_) {}
+    throw Exception(message);
+  }
+
   Future<bool> updateProductStock(String productId, int quantityToDeduct) async {
     final Map<String, dynamic> payload = {
       "productId": productId,
