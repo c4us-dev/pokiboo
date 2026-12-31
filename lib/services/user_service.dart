@@ -453,4 +453,49 @@ class UserService {
       throw Exception(message);
     }
   }
+
+  /// La personne change elle-même son nom, son e-mail et son numéro (valables dans tous ses business).
+  /// [pin] est demandé si le numéro ou l'e-mail change. Renvoie le compte à jour ; lève une Exception avec le message du serveur.
+  Future<Map<String, dynamic>> mesInformations({
+    required String nom,
+    required String telephone,
+    String? email,
+    String? pin,
+  }) async {
+    if (!await NetworkChecker.isBackendAccessible()) {
+      throw Exception("Pas de connexion : vos informations se modifient avec Internet.");
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('userId');
+    if (id == null) throw Exception("Session expirée : reconnectez-vous.");
+    final r = await http
+        .put(Uri.parse('$baseUrl/user/$id/mes-informations'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'userName': nom,
+              'userPhone': telephone,
+              'userEmail': (email == null || email.trim().isEmpty) ? null : email.trim(),
+              if (pin != null && pin.isNotEmpty) 'pin': pin,
+            }))
+        .timeout(const Duration(seconds: 10));
+    if (r.statusCode == 200) {
+      final u = Map<String, dynamic>.from(jsonDecode(utf8.decode(r.bodyBytes)));
+      await prefs.setString('userName', '${u['userName'] ?? nom}');
+      await prefs.setString('userPhone', '${u['userPhone'] ?? telephone}');
+      await prefs.setString('userEmail', '${u['userEmail'] ?? ''}');
+      // Connexion hors ligne : le compte local suit le nouveau nom et le nouveau numéro
+      final db = await DatabaseHelper().database;
+      await db.update('users', {'userName': u['userName'], 'userPhone': u['userPhone'], 'userEmail': u['userEmail']},
+          where: 'id = ?', whereArgs: [id]);
+      return u;
+    }
+    String message = "Modification refusée";
+    try {
+      final d = jsonDecode(utf8.decode(r.bodyBytes));
+      message = (d is Map ? (d['message'] ?? message) : d).toString();
+    } catch (_) {
+      if (r.body.isNotEmpty) message = utf8.decode(r.bodyBytes);
+    }
+    throw Exception(message);
+  }
 }

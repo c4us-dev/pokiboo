@@ -423,6 +423,7 @@ class _LoginScreenState extends State<LoginScreen> {
     await prefs.setString('userId', data['id'].toString());
     await prefs.setString('userName', data['userName'] ?? '');
     await prefs.setString('userPhone', data['userPhone']?.toString() ?? '');
+    await prefs.setString('userEmail', data['userEmail']?.toString() ?? '');
     await PhotoProfil.enregistrer(data['userPhoto']?.toString());
     await prefs.setString('userProfile', data['userProfile'] ?? 'Administrateur');
     // Droits du profil envoyés par le serveur ; connexion hors ligne : derniers droits connus

@@ -8,6 +8,7 @@ import '../services/droits.dart';
 import '../services/fidelite_service.dart';
 import '../services/paie_service.dart';
 import '../services/photo_profil.dart';
+import '../services/user_service.dart';
 import '../widgets/form_kit.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -27,6 +28,7 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
   String _nom = '';
   String _profil = '';
   String _telephone = '';
+  String _email = '';
   String? _userId;
   Map<String, dynamic>? _donnees;
   /// Paiements reçus pour le mois (paie) ; null sans connexion.
@@ -51,6 +53,7 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
       _nom = prefs.getString('userName') ?? '';
       _profil = prefs.getString('userProfile') ?? '';
       _telephone = prefs.getString('userPhone') ?? '';
+      _email = prefs.getString('userEmail') ?? '';
     });
     await Droits.charger();
     if (Droits.peut(Droits.caisse) && _userId != null) {
@@ -185,6 +188,24 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
     }
   }
 
+  Future<void> _modifierInformations() async {
+    final u = await showModalBottomSheet<Map<String, dynamic>>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => _MesInformations(nom: _nom, telephone: _telephone, email: _email),
+    );
+    if (u == null || !mounted) return;
+    setState(() {
+      _nom = '${u['userName'] ?? _nom}';
+      _telephone = '${u['userPhone'] ?? _telephone}';
+      _email = '${u['userEmail'] ?? ''}';
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Vos informations sont enregistrées.'), backgroundColor: AppColors.success),
+    );
+  }
+
   void _changerMois(int delta) {
     final m = DateTime(_mois.year, _mois.month + delta);
     if (m.isAfter(DateTime.now())) return;
@@ -212,6 +233,16 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
               photoUrl: _photo,
               onPhoto: _changerPhoto,
               envoiEnCours: _envoiPhoto,
+            ),
+            Material(
+              color: AppColors.surface,
+              child: ListTile(
+                leading: const Icon(Icons.edit_outlined, color: AppColors.primary),
+                title: const Text('Modifier mes informations', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(_email.isEmpty ? 'Nom, numéro et e-mail' : _email),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _modifierInformations,
+              ),
             ),
             if (_codeQr != null)
               Material(
@@ -291,6 +322,127 @@ class _MonProfilScreenState extends State<MonProfilScreen> {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// La personne change elle-même son nom, son numéro et son e-mail : valables dans tous ses business.
+/// Le numéro et l'e-mail servent à se connecter : les changer demande le code PIN.
+class _MesInformations extends StatefulWidget {
+  final String nom;
+  final String telephone;
+  final String email;
+
+  const _MesInformations({required this.nom, required this.telephone, required this.email});
+
+  @override
+  State<_MesInformations> createState() => _MesInformationsState();
+}
+
+class _MesInformationsState extends State<_MesInformations> {
+  late final _nom = TextEditingController(text: widget.nom);
+  late final _tel = TextEditingController(text: widget.telephone);
+  late final _email = TextEditingController(text: widget.email);
+  final _pin = TextEditingController();
+  bool _envoi = false;
+  String? _erreur;
+
+  static String _sansEspaces(String t) => t.replaceAll(RegExp(r'\s'), '');
+  bool get _telChange => _sansEspaces(_tel.text) != _sansEspaces(widget.telephone);
+  bool get _identifiant => _telChange || _email.text.trim() != widget.email.trim();
+
+  @override
+  void dispose() {
+    for (final c in [_nom, _tel, _email, _pin]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _enregistrer() async {
+    if (_nom.text.trim().isEmpty) return setState(() => _erreur = "Indiquez votre nom.");
+    if (_sansEspaces(_tel.text).isEmpty) return setState(() => _erreur = "Indiquez votre numéro de téléphone.");
+    if (_identifiant && _pin.text.length != 4) {
+      return setState(() => _erreur = "Saisissez votre code PIN pour changer le numéro ou l'e-mail.");
+    }
+    setState(() { _envoi = true; _erreur = null; });
+    try {
+      final u = await UserService().mesInformations(
+        nom: _nom.text.trim(),
+        telephone: _sansEspaces(_tel.text),
+        email: _email.text,
+        pin: _identifiant ? _pin.text : null,
+      );
+      if (mounted) Navigator.pop(context, u);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _envoi = false; _erreur = e.toString().replaceFirst('Exception: ', ''); _pin.clear(); });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    InputDecoration deco(String label, {String? aide, IconData? icone}) => InputDecoration(
+          labelText: label,
+          helperText: aide,
+          prefixIcon: icone == null ? null : Icon(icone),
+          filled: true,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        );
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom, left: 20, right: 20, top: 20),
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text("Modifier mes informations", style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            const Text("Elles s'appliquent à tous vos business.", style: TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 16),
+            TextField(controller: _nom, maxLength: 80, textCapitalization: TextCapitalization.words,
+                decoration: deco("Nom", icone: Icons.person_outline), onChanged: (_) => setState(() {})),
+            const SizedBox(height: 4),
+            TextField(controller: _tel, keyboardType: TextInputType.phone,
+                decoration: deco("Numéro de téléphone", aide: "C'est votre identifiant de connexion.", icone: Icons.phone_outlined),
+                onChanged: (_) => setState(() {})),
+            const SizedBox(height: 12),
+            TextField(controller: _email, keyboardType: TextInputType.emailAddress,
+                decoration: deco("E-mail (facultatif)", icone: Icons.mail_outline), onChanged: (_) => setState(() {})),
+            if (_identifiant) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(color: AppColors.warning.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text(
+                    "Vous changez un identifiant de connexion. Confirmez avec votre code PIN."
+                    "${_telChange ? " Vous vous connecterez ensuite avec ${_sansEspaces(_tel.text)}." : ""}",
+                    style: const TextStyle(color: AppColors.warning, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(controller: _pin, keyboardType: TextInputType.number, obscureText: true, maxLength: 4,
+                      decoration: deco("Code PIN", icone: Icons.lock_outline)),
+                ]),
+              ),
+            ],
+            if (_erreur != null) ...[
+              const SizedBox(height: 10),
+              Text(_erreur!, style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _envoi ? null : _enregistrer,
+              style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  minimumSize: const Size.fromHeight(50),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+              child: _envoi
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                  : const Text("Enregistrer", style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            ),
+            const SizedBox(height: 20),
+          ]),
         ),
       ),
     );
