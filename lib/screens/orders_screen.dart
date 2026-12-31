@@ -214,8 +214,42 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
   bool _peutModifier(dynamic order) {
     final status = (order['status'] ?? 'PENDING').toString().toUpperCase();
     if (status == 'CANCELLED' || order['isSynced'] == 0) return false;
+    final validee = status == 'COMPLETED' || _nombre(order['totalAmount']) > 0;
+    // Validée : le caissier seulement, et le jour même de la vente
+    if (validee && !_duJour(order)) return false;
     if (Droits.peut(Droits.caisse)) return true;
     return status == 'PENDING' && _nombre(order['totalAmount']) <= 0 && _monId != null && order['userId'] == _monId;
+  }
+
+  static bool _duJour(dynamic order) {
+    final d = DateTime.tryParse('${order['orderDate'] ?? ''}');
+    if (d == null) return false;
+    final n = DateTime.now();
+    return d.year == n.year && d.month == n.month && d.day == n.day;
+  }
+
+  /// Le caissier a rendu au client la somme due après la modification.
+  Future<void> _confirmerRestitution(dynamic order) async {
+    final montant = _nombre(order['montantARestituer']);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text("Argent rendu au client ?"),
+        content: Text("Confirmez que ${fcfa(montant)} ont été rendus au client."),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("Pas encore")),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text("Oui, ${fcfa(montant)} rendus")),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _commandService.confirmerRestitution('${order['id']}');
+      _message("Restitution enregistrée.", ok: true);
+      await _rechargerLocal(signalerNouvelles: false);
+    } catch (e) {
+      _message(e.toString().replaceFirst('Exception: ', ''));
+    }
   }
 
   Future<void> _modifier(dynamic order) async {
@@ -368,7 +402,12 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
           child: Column(children: [
             ligne("Total", fcfa(paye + reste), gras: true),
             if (paye > 0) ligne("Déjà payé", fcfa(paye), couleur: AppColors.muted),
-            if (reste > 0) ligne("Reste à payer", fcfa(reste), couleur: AppColors.warning, gras: true),
+            if (reste > 0)
+              ligne(paye > 0 ? "À récupérer chez le client" : "Reste à payer", fcfa(reste),
+                  couleur: AppColors.warning, gras: true),
+            if (_nombre(order['montantARestituer']) > 0)
+              ligne("À restituer au client", fcfa(_nombre(order['montantARestituer'])),
+                  couleur: AppColors.danger, gras: true),
           ]),
         ),
       ]),
@@ -781,9 +820,20 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
                   ),
                 ),
               ]),
+              // Commande déjà payée en partie (ou modifiée après paiement) : ce qu'il faut encore demander
               if (status == 'PENDING' && paye > 0) ...[
-                const SizedBox(height: 4),
-                info("Déjà payé ${fcfa(paye)} · reste ${fcfa(reste)}", couleur: AppColors.warning, poids: FontWeight.w700),
+                const SizedBox(height: 8),
+                _bandeau(Icons.call_received_rounded, "À récupérer chez le client", fcfa(reste),
+                    "Déjà payé ${fcfa(paye)}", AppColors.warning, AppColors.warningSoft),
+              ],
+              // Modifiée à la baisse après paiement : argent à rendre, jusqu'à confirmation du caissier
+              if (_nombre(order['montantARestituer']) > 0 && status != 'CANCELLED') ...[
+                const SizedBox(height: 8),
+                _bandeau(Icons.call_made_rounded, "À restituer au client", fcfa(_nombre(order['montantARestituer'])),
+                    "Le total a baissé après le paiement", AppColors.danger, AppColors.dangerSoft,
+                    action: Droits.peut(Droits.caisse)
+                        ? TextButton(onPressed: () => _confirmerRestitution(order), child: const Text("Rendu"))
+                        : null),
               ],
               if (order['regleParNom'] != null) ...[
                 const SizedBox(height: 4),
@@ -837,6 +887,24 @@ class _OrdersScreenState extends State<OrdersScreen> with WidgetsBindingObserver
       ),
     );
   }
+
+  Widget _bandeau(IconData icone, String titre, String montant, String detail, Color couleur, Color fond,
+          {Widget? action}) =>
+      Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        decoration: BoxDecoration(color: fond, borderRadius: BorderRadius.circular(12)),
+        child: Row(children: [
+          Icon(icone, color: couleur, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text("$titre : $montant", style: TextStyle(color: couleur, fontWeight: FontWeight.w800, fontSize: 14)),
+              Text(detail, style: TextStyle(color: couleur, fontSize: 12)),
+            ]),
+          ),
+          if (action != null) action,
+        ]),
+      );
 
   Widget _actionRonde(IconData icone, String libelle, VoidCallback onTap, {Color couleur = AppColors.inkSoft}) =>
       Padding(

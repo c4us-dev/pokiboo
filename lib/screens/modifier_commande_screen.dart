@@ -37,6 +37,19 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
   double get _paye => _n(_c['totalAmount']);
   double get _totalAvant => _paye + _n(_c['totalCredit']);
   double get _total => _lignes.fold(0.0, (t, l) => t + l.prix * l.quantite);
+  double get _dejaARendre => _n(_c['montantARestituer']);
+
+  /// Après modification : ce qu'il faudra récupérer chez le client et ce qu'il faudra lui rendre
+  /// (une somme pas encore rendue couvre d'abord une hausse, comme sur le serveur).
+  (double, double) get _ecarts {
+    final ecart = _total - _paye;
+    if (ecart >= 0) {
+      final compense = ecart < _dejaARendre ? ecart : _dejaARendre;
+      return (ecart - compense, _dejaARendre - compense);
+    }
+    return (0, _dejaARendre - ecart);
+  }
+
   bool get _validee => (_c['status'] ?? '').toString().toUpperCase() == 'COMPLETED' || _paye > 0;
 
   bool get _change {
@@ -87,18 +100,18 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
   }
 
   Future<void> _enregistrer() async {
-    final total = _total;
-    final rendu = _paye - total;
-    if (rendu > 0) {
+    final (aRecuperer, aRendre) = _ecarts;
+    if (aRendre > _dejaARendre) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text("Rendre de l'argent au client ?"),
-          content: Text("Le client a déjà payé ${fcfa(_paye)}. Avec le nouveau total de ${fcfa(total)}, "
-              "il faut lui rendre ${fcfa(rendu)}."),
+          title: const Text("Argent à rendre au client"),
+          content: Text("Le client a déjà payé ${fcfa(_paye)}. Avec le nouveau total de ${fcfa(_total)}, "
+              "il faudra lui rendre ${fcfa(aRendre)}. La somme restera indiquée sur la commande "
+              "jusqu'à ce que le caissier confirme l'avoir rendue."),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("Retour")),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text("J'ai rendu ${fcfa(rendu)}")),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text("Enregistrer")),
           ],
         ),
       );
@@ -112,13 +125,12 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
             {'productId': l.productId, 'productName': l.nom, 'quantity': l.quantite, 'unitPrice': l.prix},
       ]);
       if (!mounted) return;
-      final reste = total - _paye;
       Navigator.pop(
           context,
-          rendu > 0
-              ? "Commande modifiée · ${fcfa(rendu)} rendus au client"
-              : reste > 0 && _paye > 0
-                  ? "Commande modifiée · ${fcfa(reste)} à encaisser"
+          aRendre > 0
+              ? "Commande modifiée · ${fcfa(aRendre)} à restituer au client"
+              : aRecuperer > 0 && _paye > 0
+                  ? "Commande modifiée · ${fcfa(aRecuperer)} à récupérer chez le client"
                   : "Commande modifiée");
     } catch (e) {
       if (!mounted) return;
@@ -150,8 +162,8 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                    "Déjà encaissé : ${fcfa(_paye)}. Si le total change, la différence sera à encaisser "
-                    "ou à rendre au client.",
+                    "Déjà encaissé : ${fcfa(_paye)}. Si le total change, la différence sera à récupérer "
+                    "chez le client ou à lui restituer. Modifiable aujourd'hui seulement.",
                     style: const TextStyle(color: AppColors.info, fontSize: 13)),
               ),
             ]),
@@ -240,7 +252,7 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
 
   Widget _resume(bool vide) {
     final total = _total;
-    final ecart = total - _paye;
+    final (aRecuperer, aRendre) = _ecarts;
     Widget ligne(String a, String b, {Color couleur = AppColors.ink, bool gras = false}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
@@ -256,8 +268,9 @@ class _ModifierCommandeScreenState extends State<ModifierCommandeScreen> {
           if (total != _totalAvant) ligne("Avant", fcfa(_totalAvant), couleur: AppColors.muted),
           ligne("Nouveau total", fcfa(total), gras: true),
           if (_paye > 0) ligne("Déjà payé", fcfa(_paye), couleur: AppColors.muted),
-          if (_paye > 0 && ecart > 0) ligne("Reste à encaisser", fcfa(ecart), couleur: AppColors.warning, gras: true),
-          if (ecart < 0) ligne("À rendre au client", fcfa(-ecart), couleur: AppColors.danger, gras: true),
+          if (_paye > 0 && aRecuperer > 0)
+            ligne("À récupérer chez le client", fcfa(aRecuperer), couleur: AppColors.warning, gras: true),
+          if (aRendre > 0) ligne("À restituer au client", fcfa(aRendre), couleur: AppColors.danger, gras: true),
           const SizedBox(height: 10),
           FilledButton(
             onPressed: _envoi || vide || !_change ? null : _enregistrer,
